@@ -74,16 +74,25 @@ export function localParts(ms: number, tz: string): LocalParts {
 function offsetMs(ms: number, tz: string): number {
   const w = wallClock(ms, tz);
   const asUtc = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
+  // Intl has second resolution, so drop the milliseconds of ms before comparing.
   return asUtc - Math.floor(ms / 1000) * 1000;
 }
 
-/** Epoch ms of 00:00 local time on `date` in `tz`. */
+/**
+ * Epoch ms of the first instant of `date` in `tz` (00:00 local, or the DST
+ * transition instant when 00:00 is skipped, e.g. America/Santiago, Atlantic/Azores).
+ */
 export function localMidnight(date: string, tz: string): number {
   const guess = utcOfDate(date);
-  // First pass uses the offset at the UTC guess; the second pass uses the offset
-  // at the corrected instant, which fixes days where DST changes the offset.
-  const first = guess - offsetMs(guess, tz);
-  return guess - offsetMs(first, tz);
+  // Offsets one day before and after bracket any DST change around this midnight.
+  const candidates = [guess - offsetMs(guess - DAY_MS, tz), guess - offsetMs(guess + DAY_MS, tz)];
+  const exact = candidates.filter((t) => {
+    const p = localParts(t, tz);
+    return p.date === date && p.hour === 0;
+  });
+  // Repeated midnight (DST end at 01:00 -> 00:00): the earliest 00:00 starts the day.
+  // Skipped midnight: no candidate is 00:00; the later one is the transition instant.
+  return exact.length > 0 ? Math.min(...exact) : Math.max(...candidates);
 }
 
 export function addDays(date: string, n: number): string {
