@@ -30,11 +30,26 @@ describe('constants', () => {
     expect(new Set(COUNTER_IDS).size).toBe(6);
   });
 
-  it('sample Wrapped objects are JSON-serializable without NaN', () => {
+  it('nonFinitePaths reports every NaN/Infinity with its path', () => {
+    const bad = { a: 1, b: { c: Number.NaN }, d: [0, Number.POSITIVE_INFINITY], e: null, f: 'x' };
+    expect(nonFinitePaths(bad)).toEqual(['$.b.c', '$.d[1]']);
+  });
+
+  it('sample Wrapped objects contain only finite numbers', () => {
     for (const w of [sampleWrapped(), zeroWrapped()]) {
-      const json = JSON.stringify(w);
-      expect(json).not.toContain('NaN');
-      expect(json).not.toContain('null,"retentionLimited"'); // firstEventMs is set in both samples
+      // JSON.stringify would silently turn NaN/Infinity into null, so walk the object instead.
+      expect(nonFinitePaths(w)).toEqual([]);
+      expect(w.period.firstEventMs).not.toBeNull();
     }
   });
 });
+
+/** Paths of every number in `value` that is NaN or +-Infinity. */
+function nonFinitePaths(value: unknown, path = '$'): string[] {
+  if (typeof value === 'number') return Number.isFinite(value) ? [] : [path];
+  if (Array.isArray(value)) return value.flatMap((v, i) => nonFinitePaths(v, `${path}[${i}]`));
+  if (value !== null && typeof value === 'object') {
+    return Object.entries(value).flatMap(([k, v]) => nonFinitePaths(v, `${path}.${k}`));
+  }
+  return [];
+}
