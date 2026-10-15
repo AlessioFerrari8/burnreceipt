@@ -1,0 +1,116 @@
+# burnreceipt
+
+**Your coding-agent month, itemized as a receipt.** 100% offline: no account, no upload, no LLM calls. Prove it with `--dry-run`.
+
+[![npm](https://img.shields.io/npm/v/burnreceipt)](https://www.npmjs.com/package/burnreceipt)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![network: none](https://img.shields.io/badge/network-none-brightgreen)](#verify-it-yourself)
+[![CI](https://github.com/AlessioFerrari8/burnreceipt/actions/workflows/ci.yml/badge.svg)](https://github.com/AlessioFerrari8/burnreceipt/actions/workflows/ci.yml)
+
+<p align="center"><img src="docs/assets/receipt-compact.png" width="420" alt="A receipt rendered from --demo data"></p>
+
+![Terminal demo](docs/assets/demo.gif)
+
+## Run it
+
+```sh
+npx burnreceipt
+```
+
+That command works once the package is published to npm. Until then, run it from a clone: `npm ci && npm run build && node dist/cli.mjs`.
+
+Needs Node.js 20 or newer ([nodejs.org](https://nodejs.org)). The native Claude Code installer does not install Node, so you may have to add it. Works with Claude Code; not affiliated with Anthropic.
+
+No transcripts at hand? `npx burnreceipt --demo` renders a receipt from fake data.
+
+## What you get
+
+- `receipt.png` (1080x1920), `receipt-compact.png` (1080x1350) and `activity.png` (1080x1350), plus SVGs and a self-contained `report.html`, in `./burnreceipt/`.
+- A 60-column summary in the terminal: active time, sessions, tokens by kind, API-equivalent value, top tools, hours of the day, streak.
+- `--json`: exactly the numbers on the image, as JSON.
+- Deterministic output: the same transcripts always give the same receipt.
+
+## Privacy
+
+| Read | Never read |
+|---|---|
+| `~/.claude/projects/**/*.jsonl` (subagent files included), only files modified in the period | `.credentials*`, OAuth tokens, any auth file |
+| Per line: `type`, `timestamp`, `sessionId`, message id, model, token usage, tool names, the extension and line count of edit inputs, `is_error`, filter flags (`isSidechain`, `isMeta`, ...) | Bash commands and output, tool results, thinking blocks, `cwd`, git branch, file names and paths (only an extension and a hash are kept) |
+| Text of your prompts and of the replies: **in memory only**, to measure length and count the fixed words in [`src/vocab.ts`](src/vocab.ts), then discarded | `history.jsonl`, `stats-cache.json`, `settings*.json`, `.env`, anything outside `projects/` |
+
+On the image, in the terminal and in `--json` there are only numbers, tool names, model families, file extensions and word counters: never prompt text, paths, project names, MCP server names, branches or usernames. Project and MCP server names appear only with `--include-names`.
+
+Raw transcripts can contain secrets (command output, `.env` contents). burnreceipt never prints or stores transcript text, and writes only inside `--out`.
+
+`npx` runs code from the internet: read the source (about 3,500 lines, comments included of TypeScript), check the provenance on the npm page, or pin a version.
+
+### Verify it yourself
+
+```sh
+npx burnreceipt --dry-run                         # lists what it would read; opens nothing
+npm install -g burnreceipt
+unshare -rn burnreceipt                           # Linux: no network at all, still works
+strace -f -e trace=connect burnreceipt --demo     # Linux: no connect() calls
+```
+
+On macOS, Little Snitch or LuLu show that no connection is attempted. CI renders the demo inside an empty network namespace on every push.
+
+## Gallery
+
+| Receipt | Compact | Activity |
+|---|---|---|
+| ![receipt](docs/assets/receipt.png) | ![compact receipt](docs/assets/receipt-compact.png) | ![activity card](docs/assets/activity.png) |
+
+## Options
+
+| Flag | Default | What it does |
+|---|---|---|
+| `--days <n>` | 30 | last n days |
+| `--month <YYYY-MM>` | | a calendar month in your time zone |
+| `--all` | | everything still on disk |
+| `--json` | | print the numbers as JSON, no images |
+| `--demo [--seed <n>]` | | fake data, reads no file |
+| `--dry-run` | | list the files that would be read and what is extracted; opens nothing |
+| `--list-files` | | list the transcript files with their size |
+| `--out <dir>` | `./burnreceipt/` | output folder (created) |
+| `--include-names` | off | show project and MCP server names |
+| `--plan <usd>` | | your monthly plan price: adds "value / plan" |
+| `--prices <file>` | | JSON price table that extends the built-in one |
+| `--idle <min>` | 5 | idle gap that is not active time |
+| `--tz <iana>` | system | time zone for hours, days, streaks |
+| `--claude-dir <path>` | `$CLAUDE_CONFIG_DIR` or `~/.claude` | Claude Code data folder |
+| `--no-color` | auto | no colors (`NO_COLOR` works too) |
+| `--open` | off | open `receipt.png` when done |
+
+Exit codes: 0 ok, 1 usage or data problem, 2 bug (please report it).
+
+## How the numbers are computed
+
+Numbers marked `~` on the receipt are approximations; here is exactly how each one is made.
+
+- **Active time (~)**: every timestamp of the period on one timeline (subagents included), sorted; gaps of 5 minutes or less are summed, longer gaps count as idle. Parallel sessions are not counted twice. Change the threshold with `--idle`.
+- **Sessions**: distinct Claude Code session ids. The longest session is the one with the most active time, not the longest wall-clock span.
+- **Tokens**: summed per API message after removing duplicates (Claude Code writes the same message on several lines while streaming; the line with the final output count is kept). Cache reads are shown on their own: they are huge and would make any total meaningless.
+- **API-equivalent value (~)**: tokens times the official per-million-token price of each model version on the date printed on the receipt (`src/prices.ts`, source linked inside). It is what the same usage would cost on the API: **not a bill**, and not what a subscription costs. Models missing from the table are reported as "unpriced"; fast mode and regional multipliers are ignored. `--prices file.json` changes prices; `--plan 200` divides the value by your monthly plan price (not prorated to the period length).
+- **Prompts you typed (~)**: user messages that are not tool results, not written by Claude Code itself (`isMeta`, slash-command output, task notifications), not from subagents. The median length is shown because a few huge pastes would skew the mean.
+- **Lines added/removed (~)**: line counts of Edit, Write, MultiEdit and NotebookEdit inputs. Changes made through Bash (sed, git, generators) are invisible.
+- **Habit counters (~)**: a fixed word list only. Prompts that are exactly "continue", "go on", "keep going", "proceed" or "next"; exactly "yes", "y", "ok", "okay", "sure", "do it", "go ahead" or "lgtm"; the words "please" and "thanks"/"thank you"; "you're absolutely right" in replies; interruptions.
+- **Rhythm**: hours and days in your time zone (`--tz`). Late-night sessions start between 00:00 and 04:59. The streak counts consecutive days with at least one prompt.
+- **Persona**: the first rule that matches: Night Owl (>= 25% of active time after midnight), Conductor (>= 40% of output written by subagents, or one subagent call every 5 prompts), Marathoner (a session with 4 h of active time), Weekend Warrior (>= 40% on weekends), Sprinter (median session under 10 minutes and at least 30 sessions), otherwise Steady Hand.
+
+Claude Code deletes transcripts after `cleanupPeriodDays` (30 days by default), so a month is usually all there is. To keep more history, raise that setting in `~/.claude/settings.json`.
+
+## Supported agents
+
+- Claude Code.
+- Planned for v2: Gemini CLI (the adapter interface in `src/types.ts` is ready). Codex and others need format research first.
+
+## Contributing
+
+Issues and pull requests are welcome. `npm test` runs everything on synthetic data; no test ever reads real transcripts. [`docs/REWRITE-GUIDE.md`](docs/REWRITE-GUIDE.md) walks through the code in reading order.
+
+## License
+
+MIT. Fonts: JetBrains Mono and Space Grotesk under the SIL Open Font License (see `fonts/`).
+
+Not affiliated with Anthropic, OpenAI or Spotify. Claude and Claude Code are trademarks of Anthropic.
