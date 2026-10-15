@@ -274,8 +274,15 @@ export interface Io {
   forceWasm?: boolean; // tests only: exercise the WASM renderer
 }
 
+/** `--json | head` closes stdout early: that is not a failure, so exit quietly instead of a stack trace. */
+export function onStdoutError(err: NodeJS.ErrnoException, exit: (code: number) => void): void {
+  if (err.code === 'EPIPE') exit(0);
+  else throw err; // same as having no listener: a real I/O error stays an uncaught exception
+}
+
 export function defaultIo(): Io {
   const stderrIsTTY = Boolean(process.stderr.isTTY);
+  process.stdout.on('error', (err) => onStdoutError(err, (code) => process.exit(code)));
   return {
     out: (text) => {
       process.stdout.write(`${text}\n`);
@@ -314,10 +321,14 @@ export async function collectEvents(
       events.push(...fileEvents);
     } catch (err) {
       // Permission denied, or the file vanished during the scan: skip the whole file
-      // (its events and its counters) and go on (spec §12). One line, whatever the error text.
+      // (its events and its counters) and go on (spec §12).
       Object.assign(stats, before);
-      const reason = String((err as Error).message ?? err).replace(/\s+/g, ' ');
-      io.err(`warning: skipped ${files[i].path}: ${reason}`);
+      // Only the error code: the path and the fs message both contain the encoded project
+      // folder name, which default output must never show (privacy boundary).
+      const code = (err as NodeJS.ErrnoException).code;
+      const reason =
+        typeof code === 'string' && /^[A-Z0-9_]{1,32}$/.test(code) ? code : 'read error';
+      io.err(`warning: skipped 1 unreadable transcript (${reason})`);
     }
   }
   io.progress(files.length, files.length);
@@ -379,10 +390,15 @@ function noActivityMessage(cfg: CliConfig, events: Event[]): string {
   ].join('\n');
 }
 
+// A date such as "2026-12-01" is 10 chars; 32 leaves room for "2026-12-01 (my rates)".
+const MAX_PRICE_DATE_CHARS = 32;
+
 async function loadPrices(path: string | null): Promise<PriceTable> {
   if (!path) return PRICES;
   try {
-    return mergePriceTables(PRICES, loadPriceTable(JSON.parse(await readFile(path, 'utf8'))));
+    const table = loadPriceTable(JSON.parse(await readFile(path, 'utf8')));
+    // The date is printed on the receipt and in --json: cap it like the other free-form strings.
+    return mergePriceTables(PRICES, { ...table, date: truncate(table.date, MAX_PRICE_DATE_CHARS) });
   } catch (err) {
     throw userError(`--prices ${path}: ${(err as Error).message}`);
   }

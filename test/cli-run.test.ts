@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeCode } from '../src/adapters/claude-code';
-import { type CliContext, collectEvents, type Io, main } from '../src/cli';
+import { type CliContext, collectEvents, type Io, main, onStdoutError } from '../src/cli';
 import { VERSION } from '../src/constants';
 import type { SourceStats } from '../src/types';
 import { PROJECT_MAIN, writeFixtureTree } from './helpers/fixture';
@@ -77,10 +77,34 @@ describe('main', () => {
 
   it('renders the fixture month end to end', async () => {
     const outDir = join(tmpDir(), 'out');
+    const root = fixtureRoot();
     const t = fakeIo();
-    expect(await main(['--claude-dir', fixtureRoot(), '--out', outDir], t.io)).toBe(0);
+    expect(await main(['--claude-dir', root, '--out', outDir], t.io)).toBe(0);
     expectImages(outDir);
     expect(t.stderr()).toMatch(/not priced/); // claude-unknown-9
+    // Privacy by default (failure mode 13): no written file holds names, prompt text or paths.
+    // 'github' is not checked: report.html links REPO_URL; the fixture's MCP name is covered by --json.
+    const json = fakeIo();
+    await main(['--json', '--claude-dir', root], json.io);
+    const outputs = [
+      ...['report.html', 'receipt.svg', 'receipt-compact.svg', 'activity.svg'].map((f) =>
+        readFileSync(join(outDir, f), 'utf8'),
+      ),
+      json.stdout(),
+      t.stderr(),
+    ];
+    const privates = [
+      PROJECT_MAIN,
+      'secret',
+      'acme',
+      'side-project',
+      'login',
+      'feature/',
+      '/home/user',
+      root,
+      outDir,
+    ];
+    for (const out of outputs) for (const s of privates) expect(out).not.toContain(s);
   });
 
   it('renders with the WASM fallback too', async () => {
@@ -218,12 +242,10 @@ describe('collectEvents', () => {
     const events = await collectEvents(claudeCode, [gone, ...files], stats, t.io);
     expect(events).toEqual(expected);
     expect(stats).toEqual(okStats); // the skipped file is not counted
-    const warnings = t
-      .stderr()
-      .split('\n')
-      .filter((l) => l.includes('missing.jsonl'));
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toMatch(/^warning: skipped /);
+    // No path and no fs error text: both contain the encoded project folder name.
+    expect(t.stderr()).toBe('warning: skipped 1 unreadable transcript (ENOENT)');
+    expect(t.stderr()).not.toContain('missing.jsonl');
+    expect(t.stderr()).not.toContain(root);
   });
 });
 
@@ -252,5 +274,25 @@ describe('main: hardening', () => {
     const d = fakeIo();
     expect(await main(['--json', '--demo'], d.io)).toBe(0);
     expect(d.stderr()).not.toMatch(/note:/);
+  });
+});
+
+describe('main: fix round 1', () => {
+  it('caps a long priceTableDate from --prices', async () => {
+    const file = join(tmpDir(), 'prices.json');
+    writeFileSync(file, JSON.stringify({ date: `2026-12-01${'z'.repeat(500)}`, rules: [] }));
+    const t = fakeIo();
+    expect(await main(['--json', '--demo', '--prices', file], t.io)).toBe(0);
+    expect(JSON.parse(t.stdout()).cost.priceTableDate.length).toBeLessThanOrEqual(32);
+  });
+
+  it('a closed stdout (EPIPE) exits quietly with 0, other stdout errors still throw', () => {
+    const codes: number[] = [];
+    const epipe = Object.assign(new Error('write EPIPE'), { code: 'EPIPE' });
+    onStdoutError(epipe, (code) => codes.push(code));
+    expect(codes).toEqual([0]);
+    const other = Object.assign(new Error('boom'), { code: 'EIO' });
+    expect(() => onStdoutError(other, (code) => codes.push(code))).toThrow('boom');
+    expect(codes).toEqual([0]);
   });
 });

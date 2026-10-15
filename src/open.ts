@@ -1,14 +1,14 @@
 /**
  * What: opens receipt.png with the system image viewer (--open).
  * Why: the only file allowed to use child_process (the offline test enforces it).
- * No shell is used, except cmd's built-in `start` on Windows.
+ * No shell is used on any platform: on Windows explorer.exe opens the file with its
+ * default app, because cmd's `start` would parse `& | ^ %` inside the path.
  */
 import { spawn } from 'node:child_process';
 
 export function openCommand(path: string, platform: NodeJS.Platform): [string, string[]] {
   if (platform === 'darwin') return ['open', [path]];
-  // The empty argument is start's window title, so paths with spaces are not taken as the title.
-  if (platform === 'win32') return ['cmd', ['/c', 'start', '', path]];
+  if (platform === 'win32') return ['explorer.exe', [path]];
   return ['xdg-open', [path]];
 }
 

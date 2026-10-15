@@ -48,12 +48,13 @@ describe('writeOutputs', () => {
 });
 
 describe('openCommand', () => {
-  it('uses open on macOS, xdg-open on Linux, cmd /c start on win32', () => {
+  // Deviation from the brief (review Task 16): not `cmd /c start`, whose parser runs `& | ^ %` in the path.
+  it('uses open on macOS, xdg-open on Linux, explorer.exe on win32 (no cmd)', () => {
     expect(openCommand('/x/r.png', 'darwin')).toEqual(['open', ['/x/r.png']]);
     expect(openCommand('/x/r.png', 'linux')).toEqual(['xdg-open', ['/x/r.png']]);
-    expect(openCommand('C:\\x\\r.png', 'win32')).toEqual([
-      'cmd',
-      ['/c', 'start', '', 'C:\\x\\r.png'],
+    expect(openCommand('C:\\x&calc\\r.png', 'win32')).toEqual([
+      'explorer.exe',
+      ['C:\\x&calc\\r.png'],
     ]);
   });
 });
@@ -78,5 +79,31 @@ describe('writeOutputs safety', () => {
     await writeOutputs(dir, [{ name: 'a.txt', data: 'hello' }]);
     expect(readFileSync(target, 'utf8')).toBe('untouched');
     expect(lstatSync(join(dir, 'a.txt')).isSymbolicLink()).toBe(false);
+  });
+});
+
+describe('writeOutputs cleanup', () => {
+  it('removes the --out folders it created when the write fails', async () => {
+    const parent = tmpDir();
+    const outDir = join(parent, 'a', 'b');
+    // A 300-byte name passes the separator check but fails at write time (ENAMETOOLONG).
+    await expect(writeOutputs(outDir, [{ name: 'x'.repeat(300), data: 'x' }])).rejects.toThrow(
+      /Cannot write/,
+    );
+    expect(readdirSync(parent)).toEqual([]);
+  });
+
+  it('keeps an existing --out folder when the write fails', async () => {
+    const outDir = tmpDir();
+    writeFileSync(join(outDir, 'keep.txt'), 'k');
+    await expect(writeOutputs(outDir, [{ name: 'x'.repeat(300), data: 'x' }])).rejects.toThrow(
+      /Cannot write/,
+    );
+    expect(readdirSync(outDir)).toEqual(['keep.txt']);
+    const empty = tmpDir();
+    await expect(writeOutputs(empty, [{ name: 'x'.repeat(300), data: 'x' }])).rejects.toThrow(
+      /Cannot write/,
+    );
+    expect(existsSync(empty)).toBe(true); // existed before the run: never removed
   });
 });
