@@ -1,0 +1,256 @@
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { claudeCode } from '../src/adapters/claude-code';
+import { type CliContext, collectEvents, type Io, main } from '../src/cli';
+import { VERSION } from '../src/constants';
+import type { SourceStats } from '../src/types';
+import { PROJECT_MAIN, writeFixtureTree } from './helpers/fixture';
+import { tmpDir } from './helpers/pipeline';
+import { pngInfo } from './helpers/png';
+
+const NOW = Date.parse('2026-10-11T12:00:00Z');
+
+function fakeIo(ctx: Partial<CliContext> = {}) {
+  const out: string[] = [];
+  const err: string[] = [];
+  const io: Io = {
+    out: (s) => out.push(s),
+    err: (s) => err.push(s),
+    progress: () => undefined,
+    ctx: {
+      env: {},
+      nowMs: NOW,
+      isTTY: false,
+      homeDir: tmpDir('br-home-'),
+      systemTz: 'UTC',
+      ...ctx,
+    },
+  };
+  return { io, stdout: () => out.join('\n'), stderr: () => err.join('\n') };
+}
+
+function fixtureRoot(): string {
+  const root = tmpDir('br-claude-');
+  writeFixtureTree(root);
+  return root;
+}
+
+const OUTPUT_FILES = [
+  'activity.png',
+  'activity.svg',
+  'receipt-compact.png',
+  'receipt-compact.svg',
+  'receipt.png',
+  'receipt.svg',
+  'report.html',
+];
+
+function expectImages(outDir: string): void {
+  expect(readdirSync(outDir).sort()).toEqual(OUTPUT_FILES);
+  expect(pngInfo(readFileSync(join(outDir, 'receipt.png')))).toMatchObject({
+    isPng: true,
+    width: 1080,
+    height: 1920,
+  });
+  expect(pngInfo(readFileSync(join(outDir, 'receipt-compact.png')))).toMatchObject({
+    isPng: true,
+    width: 1080,
+    height: 1350,
+  });
+  expect(pngInfo(readFileSync(join(outDir, 'activity.png')))).toMatchObject({
+    isPng: true,
+    width: 1080,
+    height: 1350,
+  });
+}
+
+describe('main', () => {
+  it('--demo writes the three PNGs, the SVGs and report.html', async () => {
+    const outDir = join(tmpDir(), 'out');
+    const t = fakeIo();
+    expect(await main(['--demo', '--out', outDir], t.io)).toBe(0);
+    expectImages(outDir);
+    expect(t.stdout()).toContain('DEMO DATA');
+    expect(t.stdout()).toContain(join(outDir, 'receipt.png'));
+  });
+
+  it('renders the fixture month end to end', async () => {
+    const outDir = join(tmpDir(), 'out');
+    const t = fakeIo();
+    expect(await main(['--claude-dir', fixtureRoot(), '--out', outDir], t.io)).toBe(0);
+    expectImages(outDir);
+    expect(t.stderr()).toMatch(/not priced/); // claude-unknown-9
+  });
+
+  it('renders with the WASM fallback too', async () => {
+    const outDir = join(tmpDir(), 'out');
+    const t = fakeIo();
+    t.io.forceWasm = true;
+    expect(await main(['--demo', '--out', outDir], t.io)).toBe(0);
+    expectImages(outDir);
+  });
+
+  it('--json on the fixture prints the Wrapped totals', async () => {
+    const t = fakeIo();
+    expect(await main(['--json', '--claude-dir', fixtureRoot()], t.io)).toBe(0);
+    const w = JSON.parse(t.stdout());
+    expect(w.tokens.output).toBe(1850);
+    expect(w.sessions.count).toBe(2);
+  });
+
+  it('--json output contains no private strings', async () => {
+    const t = fakeIo();
+    await main(['--json', '--claude-dir', fixtureRoot()], t.io);
+    for (const s of ['secret', 'acme', 'login', 'side-project', 'github', '/home/user', 'feature/'])
+      expect(t.stdout()).not.toContain(s);
+  });
+
+  it('--include-names reveals project names', async () => {
+    const t = fakeIo();
+    await main(['--json', '--include-names', '--claude-dir', fixtureRoot()], t.io);
+    expect(t.stdout()).toContain(PROJECT_MAIN);
+  });
+
+  it('exits 1 with a clear message when there are no transcripts', async () => {
+    const empty = tmpDir('br-empty-');
+    const t = fakeIo();
+    expect(await main(['--claude-dir', empty], t.io)).toBe(1);
+    for (const s of [
+      join(empty, 'projects'),
+      '--claude-dir',
+      'CLAUDE_CONFIG_DIR',
+      'Claude Code only',
+      '--demo',
+    ])
+      expect(t.stderr()).toContain(s);
+  });
+
+  it('suggests --all when transcripts exist only outside the period', async () => {
+    const t = fakeIo({ nowMs: Date.parse('2027-03-01T00:00:00Z') });
+    expect(await main(['--claude-dir', fixtureRoot()], t.io)).toBe(1);
+    expect(t.stderr()).toMatch(/older transcript files exist/);
+    expect(t.stderr()).toContain('--all');
+  });
+
+  it('exits 1 when files exist but no event is in the period', async () => {
+    const t = fakeIo();
+    expect(await main(['--claude-dir', fixtureRoot(), '--month', '2026-07'], t.io)).toBe(1);
+    expect(t.stderr()).toContain('No activity between 2026-07-01 and 2026-07-31');
+    expect(t.stderr()).toContain('2026-08-01 .. 2026-10-02');
+    expect(t.stderr()).toContain('--all');
+  });
+
+  it('--dry-run lists the files and creates nothing', async () => {
+    const outDir = join(tmpDir(), 'out');
+    const t = fakeIo();
+    expect(await main(['--dry-run', '--claude-dir', fixtureRoot(), '--out', outDir], t.io)).toBe(0);
+    expect(t.stdout()).toContain('s1.jsonl');
+    expect(t.stdout()).toContain('agent-a1.jsonl');
+    expect(t.stdout()).not.toMatch(/history\.jsonl|credentials|MEMORY/);
+    expect(t.stdout()).toContain('hidden');
+    expect(existsSync(outDir)).toBe(false);
+  });
+
+  it('--list-files prints sizes and paths', async () => {
+    const t = fakeIo();
+    expect(await main(['--list-files', '--claude-dir', fixtureRoot()], t.io)).toBe(0);
+    expect(t.stdout().split('\n')).toHaveLength(4);
+  });
+
+  it('--prices can price an unknown model', async () => {
+    const file = join(tmpDir(), 'prices.json');
+    writeFileSync(
+      file,
+      JSON.stringify({
+        date: '2026-12-01',
+        rules: [{ id: 'claude-unknown-9', price: { in: 1, out: 1, cw5m: 1, cw1h: 1, cr: 1 } }],
+      }),
+    );
+    const t = fakeIo();
+    expect(await main(['--json', '--claude-dir', fixtureRoot(), '--prices', file], t.io)).toBe(0);
+    const w = JSON.parse(t.stdout());
+    expect(w.cost.unpricedTokens).toBe(0);
+    expect(w.cost.priceTableDate).toBe('2026-12-01');
+  });
+
+  it('a malformed --prices file is a user error', async () => {
+    const file = join(tmpDir(), 'prices.json');
+    writeFileSync(file, '{');
+    const t = fakeIo();
+    expect(await main(['--json', '--demo', '--prices', file], t.io)).toBe(1);
+    expect(t.stderr()).toContain('--prices');
+  });
+
+  it('exits 1 when --out cannot be written', async () => {
+    const file = join(tmpDir(), 'not-a-dir');
+    writeFileSync(file, 'x');
+    const t = fakeIo();
+    expect(await main(['--demo', '--out', join(file, 'out')], t.io)).toBe(1);
+    expect(t.stderr()).toContain('Cannot write');
+  });
+
+  it('rejects bad flags with exit 1', async () => {
+    const t = fakeIo();
+    expect(await main(['--days', 'x'], t.io)).toBe(1);
+    expect(t.stderr()).toMatch(/^error: /);
+  });
+
+  it('--help and --version', async () => {
+    const help = fakeIo();
+    expect(await main(['--help'], help.io)).toBe(0);
+    expect(help.stdout()).toContain('--dry-run');
+    const version = fakeIo();
+    expect(await main(['--version'], version.io)).toBe(0);
+    expect(version.stdout()).toBe(VERSION);
+  });
+});
+
+describe('collectEvents', () => {
+  it('skips a file that vanished after discovery with a one-line warning', async () => {
+    const root = fixtureRoot();
+    const files = await claudeCode.discover({ configDir: root, sinceMs: 0 });
+    const gone = { ...files[0], path: join(root, 'projects', 'gone', 'missing.jsonl') };
+    const t = fakeIo();
+    const okStats: SourceStats = { files: 0, lines: 0, skippedLines: 0, bytes: 0 };
+    const expected = await collectEvents(claudeCode, files, okStats, t.io);
+    const stats: SourceStats = { files: 0, lines: 0, skippedLines: 0, bytes: 0 };
+    const events = await collectEvents(claudeCode, [gone, ...files], stats, t.io);
+    expect(events).toEqual(expected);
+    expect(stats).toEqual(okStats); // the skipped file is not counted
+    const warnings = t
+      .stderr()
+      .split('\n')
+      .filter((l) => l.includes('missing.jsonl'));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/^warning: skipped /);
+  });
+});
+
+describe('main: hardening', () => {
+  it('caps long project names in --json --include-names', async () => {
+    const root = fixtureRoot();
+    const long = `p${'x'.repeat(200)}`;
+    renameSync(join(root, 'projects', PROJECT_MAIN), join(root, 'projects', long));
+    const t = fakeIo();
+    expect(await main(['--json', '--include-names', '--claude-dir', root], t.io)).toBe(0);
+    expect(t.stdout()).toContain('pxxxx');
+    expect(t.stdout()).not.toContain('x'.repeat(100));
+    expect(t.stdout()).not.toContain('fileKey');
+  });
+
+  it('notes flags that have no effect instead of ignoring them silently', async () => {
+    const a = fakeIo();
+    expect(await main(['--json', '--demo', '--claude-dir', tmpDir()], a.io)).toBe(0);
+    expect(a.stderr()).toMatch(/note: --claude-dir has no effect with --demo/);
+    const b = fakeIo();
+    expect(await main(['--json', '--seed', '7', '--claude-dir', fixtureRoot()], b.io)).toBe(0);
+    expect(b.stderr()).toMatch(/note: --seed has no effect without --demo/);
+    const c = fakeIo();
+    expect(await main(['--json', '--open', '--demo'], c.io)).toBe(0);
+    expect(c.stderr()).toMatch(/note: --open has no effect with --json/);
+    const d = fakeIo();
+    expect(await main(['--json', '--demo'], d.io)).toBe(0);
+    expect(d.stderr()).not.toMatch(/note:/);
+  });
+});

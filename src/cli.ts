@@ -3,8 +3,12 @@
  * Why: parseCli() takes argv plus a context object (env, clock, home dir) and
  * returns a plain config, so every flag rule is unit-tested without spawning a process.
  */
+import { readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { claudeCode } from './adapters/claude-code';
+import { aggregate } from './aggregate';
 import {
   APP_NAME,
   APP_TAGLINE,
@@ -13,10 +17,26 @@ import {
   DEFAULT_IDLE_MS,
   DEFAULT_OUT_DIR,
   MAX_DAYS,
+  REPO_URL,
   VERSION,
 } from './constants';
-import { userError } from './errors';
-import { isValidTimeZone, localMidnight } from './time';
+import { demoEvents } from './demo';
+import { isUserError, userError } from './errors';
+import { truncate } from './format';
+import { openFile } from './open';
+import { writeOutputs } from './output';
+import { loadPriceTable, mergePriceTables, PRICES } from './prices';
+import { summary } from './term';
+import { isValidTimeZone, localMidnight, localParts, systemTimeZone } from './time';
+import type {
+  AgentAdapter,
+  Event,
+  Options,
+  PriceTable,
+  SourceFile,
+  SourceStats,
+  Wrapped,
+} from './types';
 
 export interface CliContext {
   env: Record<string, string | undefined>;
@@ -241,4 +261,257 @@ export function parseCli(argv: string[], ctx: CliContext): CliConfig {
     includeNames: v['include-names'] === true,
     planUsd: v.plan === undefined ? null : positiveNumber(v.plan, 'plan'),
   };
+}
+
+// ---------------------------------------------------------------- running the pipeline
+
+/** Everything main() needs from the outside world, so tests can run it in-process. */
+export interface Io {
+  out(text: string): void; // stdout: data (summary, JSON, file lists)
+  err(text: string): void; // stderr: warnings and errors
+  progress(done: number, total: number): void;
+  ctx: CliContext;
+  forceWasm?: boolean; // tests only: exercise the WASM renderer
+}
+
+export function defaultIo(): Io {
+  const stderrIsTTY = Boolean(process.stderr.isTTY);
+  return {
+    out: (text) => {
+      process.stdout.write(`${text}\n`);
+    },
+    err: (text) => {
+      process.stderr.write(`${text}\n`);
+    },
+    progress: (done, total) => {
+      if (!stderrIsTTY) return;
+      // \r rewrites the same line; ESC[K clears it when we are done.
+      process.stderr.write(done < total ? `\rReading transcripts ${done}/${total}` : '\r\u001b[K');
+    },
+    ctx: {
+      env: process.env,
+      nowMs: Date.now(),
+      isTTY: Boolean(process.stdout.isTTY),
+      homeDir: homedir(),
+      systemTz: systemTimeZone(),
+    },
+  };
+}
+
+export async function collectEvents(
+  adapter: AgentAdapter,
+  files: SourceFile[],
+  stats: SourceStats,
+  io: Io,
+): Promise<Event[]> {
+  const events: Event[] = [];
+  for (let i = 0; i < files.length; i++) {
+    io.progress(i, files.length);
+    const before = { ...stats };
+    const fileEvents: Event[] = [];
+    try {
+      for await (const e of adapter.read(files[i], stats)) fileEvents.push(e);
+      events.push(...fileEvents);
+    } catch (err) {
+      // Permission denied, or the file vanished during the scan: skip the whole file
+      // (its events and its counters) and go on (spec §12). One line, whatever the error text.
+      Object.assign(stats, before);
+      const reason = String((err as Error).message ?? err).replace(/\s+/g, ' ');
+      io.err(`warning: skipped ${files[i].path}: ${reason}`);
+    }
+  }
+  io.progress(files.length, files.length);
+  return events;
+}
+
+export function dryRunText(files: SourceFile[], cfg: CliConfig): string {
+  const totalBytes = files.reduce((s, f) => s + f.size, 0);
+  return [
+    'Dry run: no file was opened. These files WOULD be read (size in bytes):',
+    ...files.map((f) => `${String(f.size).padStart(12)}  ${f.path}`),
+    `${files.length} files, ${(totalBytes / 1_048_576).toFixed(1)} MB, modified since ${localParts(cfg.sinceMs, cfg.tz).date}.`,
+    '',
+    'Extracted from each line: type, timestamp, sessionId, message id, model, token usage,',
+    'tool names, file extension and line counts of edits, is_error, isSidechain/isMeta flags.',
+    'Prompt and reply text: read in memory only to measure length and count the fixed',
+    'words in src/vocab.ts, then discarded.',
+    // Worded without the file names: the test checks that no file outside projects/ is listed.
+    'Never read: tool output, Bash commands, thinking, cwd, git branch, the prompt',
+    'history file, credential and settings files, anything outside <claude-dir>/projects.',
+    '',
+    'On the image, in the terminal and in --json: numbers, tool names, model families,',
+    'file extensions and word counters.',
+    cfg.includeNames
+      ? 'Project and MCP server names: SHOWN (--include-names).'
+      : 'Project and MCP server names: hidden (add --include-names to show them).',
+    `Images would be written to: ${cfg.outDir}`,
+  ].join('\n');
+}
+
+function periodText(cfg: CliConfig): string {
+  return `${localParts(cfg.sinceMs, cfg.tz).date} and ${localParts(cfg.untilMs - 1, cfg.tz).date}`;
+}
+
+function noTranscriptsMessage(claudeDir: string): string {
+  return [
+    `No Claude Code transcripts found in ${join(claudeDir, 'projects')}.`,
+    'If your data lives elsewhere, pass --claude-dir <path> or set CLAUDE_CONFIG_DIR.',
+    `(${APP_NAME} reads Claude Code only for now.)`,
+    'Try --demo to see a sample receipt.',
+  ].join('\n');
+}
+
+function noActivityMessage(cfg: CliConfig, events: Event[]): string {
+  let first = Number.POSITIVE_INFINITY;
+  let last = Number.NEGATIVE_INFINITY;
+  for (const e of events) {
+    first = Math.min(first, e.ts);
+    last = Math.max(last, e.ts);
+  }
+  const range =
+    events.length > 0
+      ? `Your transcripts cover ${localParts(first, cfg.tz).date} .. ${localParts(last, cfg.tz).date}.`
+      : 'The transcript files contain no readable events.';
+  return [
+    `No activity between ${periodText(cfg)}.`,
+    range,
+    'Try --all to use everything on disk.',
+  ].join('\n');
+}
+
+async function loadPrices(path: string | null): Promise<PriceTable> {
+  if (!path) return PRICES;
+  try {
+    return mergePriceTables(PRICES, loadPriceTable(JSON.parse(await readFile(path, 'utf8'))));
+  } catch (err) {
+    throw userError(`--prices ${path}: ${(err as Error).message}`);
+  }
+}
+
+/**
+ * Flags that parse fine but do nothing in this combination. They are not errors (the
+ * run is still meaningful), but a silent no-op hides typos, so each gets one stderr note.
+ */
+export function ignoredFlagNotes(argv: string[], cfg: CliConfig): string[] {
+  const given = new Set<string>();
+  for (const t of tokenize(argv).tokens) if (t.kind === 'option') given.add(t.name);
+  const notes: string[] = [];
+  if (cfg.demo && given.has('claude-dir'))
+    notes.push('--claude-dir has no effect with --demo (no file is read).');
+  if (!cfg.demo && given.has('seed')) notes.push('--seed has no effect without --demo.');
+  if (cfg.open) {
+    if (cfg.mode === 'json') notes.push('--open has no effect with --json (no image is written).');
+    if (cfg.mode === 'dryRun')
+      notes.push('--open has no effect with --dry-run (no image is written).');
+    if (cfg.mode === 'listFiles')
+      notes.push('--open has no effect with --list-files (no image is written).');
+  }
+  return notes.map((n) => `note: ${n}`);
+}
+
+// Project names are folder names (up to 255 bytes) and MCP names come from transcripts: cap
+// both in --json so no unbounded string reaches the output. 64 matches the adapter's tool-name cap.
+const MAX_JSON_NAME_CHARS = 64;
+
+function jsonWithCappedNames(w: Wrapped): string {
+  const cap = (name: string) => truncate(name, MAX_JSON_NAME_CHARS);
+  const longest = w.sessions.longest;
+  const capped: Wrapped = {
+    ...w,
+    sessions: { ...w.sessions, longest: longest && { ...longest, project: cap(longest.project) } },
+    projects: {
+      ...w.projects,
+      ...(w.projects.top ? { top: w.projects.top.map((p) => ({ ...p, name: cap(p.name) })) } : {}),
+    },
+    tools: {
+      ...w.tools,
+      mcp: { ...w.tools.mcp, ...(w.tools.mcp.names ? { names: w.tools.mcp.names.map(cap) } : {}) },
+    },
+  };
+  return JSON.stringify(capped, null, 2);
+}
+
+async function run(argv: string[], io: Io): Promise<number> {
+  const cfg = parseCli(argv, io.ctx);
+  if (cfg.mode !== 'help' && cfg.mode !== 'version')
+    for (const note of ignoredFlagNotes(argv, cfg)) io.err(note);
+  if (cfg.mode === 'help') {
+    io.out(HELP_TEXT);
+    return 0;
+  }
+  if (cfg.mode === 'version') {
+    io.out(VERSION);
+    return 0;
+  }
+
+  const options: Options = {
+    sinceMs: cfg.sinceMs,
+    untilMs: cfg.untilMs,
+    idleMs: cfg.idleMs,
+    tz: cfg.tz,
+    includeNames: cfg.includeNames,
+    planUsdPerMonth: cfg.planUsd ?? undefined,
+    prices: await loadPrices(cfg.pricesFile),
+    demo: cfg.demo,
+  };
+  const stats: SourceStats = { files: 0, lines: 0, skippedLines: 0, bytes: 0 };
+  let events: Event[];
+  if (cfg.demo) {
+    events = demoEvents(cfg.seed, cfg.sinceMs, cfg.untilMs); // reads no file at all
+  } else {
+    const files = await claudeCode.discover({ configDir: cfg.claudeDir, sinceMs: cfg.sinceMs });
+    if (cfg.mode === 'listFiles') {
+      for (const f of files) io.out(`${String(f.size).padStart(12)}  ${f.path}`);
+      io.err(`${files.length} files`);
+      return 0;
+    }
+    if (cfg.mode === 'dryRun') {
+      io.out(dryRunText(files, cfg));
+      return 0;
+    }
+    if (files.length === 0) {
+      // Plan decision D15: "nothing in this period" and "nothing at all" need different advice.
+      const older = await claudeCode.discover({ configDir: cfg.claudeDir, sinceMs: 0 });
+      if (older.length > 0) {
+        throw userError(
+          `No transcripts modified between ${periodText(cfg)}; ${older.length} older transcript files exist. Try --all.`,
+        );
+      }
+      throw userError(noTranscriptsMessage(cfg.claudeDir));
+    }
+    events = await collectEvents(claudeCode, files, stats, io);
+  }
+
+  const w = aggregate(events, options, stats);
+  if (w.sessions.count === 0) throw userError(noActivityMessage(cfg, events));
+  for (const warning of w.warnings) io.err(`warning: ${warning}`);
+
+  if (cfg.mode === 'json') {
+    io.out(jsonWithCappedNames(w));
+    return 0;
+  }
+
+  const { renderAll } = await import('./render/all'); // lazy: satori/resvg load only when rendering
+  const rendered = await renderAll(w, { forceWasm: io.forceWasm });
+  for (const warning of rendered.warnings) io.err(`warning: ${warning}`);
+  const written = await writeOutputs(cfg.outDir, rendered.files);
+  io.out(summary(w, written, cfg.color));
+  const receipt = written.find((p) => p.endsWith('receipt.png'));
+  if (cfg.open && receipt) openFile(receipt);
+  return 0;
+}
+
+/** Runs the CLI and returns the exit code: 0 ok, 1 user error, 2 internal error (spec §9). */
+export async function main(argv: string[], io: Io = defaultIo()): Promise<number> {
+  try {
+    return await run(argv, io);
+  } catch (err) {
+    if (isUserError(err)) {
+      io.err(`error: ${(err as Error).message}`);
+      return 1;
+    }
+    io.err(`internal error: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
+    io.err(`Please report it at ${REPO_URL}/issues`);
+    return 2;
+  }
 }
