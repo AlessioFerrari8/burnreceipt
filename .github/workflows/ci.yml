@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14, windows-latest]
+        node: [20, 22, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: node dist/cli.mjs --demo --out demo-out --no-color
+      - run: node -e "for (const f of ['receipt', 'receipt-compact', 'activity']) require('node:fs').statSync('demo-out/' + f + '.png')"
+
+  alpine:
+    name: alpine (musl resvg binding)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Run inside the container with docker directly: JavaScript actions cannot run on musl.
+      - run: >-
+          docker run --rm -v "$PWD":/w -w /w node:22-alpine sh -c
+          "npm ci && npm run build && node dist/cli.mjs --demo --out /tmp/o --no-color && ls -l /tmp/o/receipt.png /tmp/o/receipt-compact.png /tmp/o/activity.png"
+
+  offline:
+    name: offline (empty network namespace)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      # unshare -n starts the process in a network namespace with no interfaces: any connection fails.
+      - run: sudo env "PATH=$PATH" unshare -n node dist/cli.mjs --demo --out /tmp/o --no-color
+      - run: ls -l /tmp/o/receipt.png /tmp/o/receipt-compact.png /tmp/o/activity.png

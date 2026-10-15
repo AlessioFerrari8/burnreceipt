@@ -21,7 +21,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src test",
-    "format": "biome check --write src test"
+    "format": "biome check --write src test",
+    "prepublishOnly": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
@@ -37,5 +38,21 @@
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "vitest": "^3.2.7"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlessioFerrari8/burnreceipt.git"
+  },
+  "homepage": "https://github.com/AlessioFerrari8/burnreceipt#readme",
+  "bugs": {
+    "url": "https://github.com/AlessioFerrari8/burnreceipt/issues"
+  },
+  "author": "Alessio Ferrari",
+  "keywords": [
+    "claude-code",
+    "ai-agent",
+    "usage",
+    "receipt",
+    "offline"
+  ]
 }
