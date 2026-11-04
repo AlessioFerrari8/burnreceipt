@@ -477,7 +477,9 @@ async function run(argv: string[], io: Io): Promise<number> {
   const stats: SourceStats = { files: 0, lines: 0, skippedLines: 0, bytes: 0 };
   let events: Event[];
   if (cfg.demo) {
-    events = demoEvents(cfg.seed, cfg.sinceMs, cfg.untilMs); // reads no file at all
+    // --all starts at the epoch: 56 years of fake events take GBs of memory, so demo it as a month.
+    const demoSince = cfg.periodKind === 'all' ? cfg.untilMs - DEFAULT_DAYS * DAY_MS : cfg.sinceMs;
+    events = demoEvents(cfg.seed, demoSince, cfg.untilMs); // reads no file at all
   } else {
     const files = await claudeCode.discover({ configDir: cfg.claudeDir, sinceMs: cfg.sinceMs });
     if (cfg.mode === 'listFiles') {

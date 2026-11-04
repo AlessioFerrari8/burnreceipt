@@ -275,6 +275,15 @@ describe('collectEvents: large files', () => {
   });
 });
 
+describe('main: --demo --all', () => {
+  it('stays a month of fake data instead of starting in 1970', async () => {
+    const t = fakeIo();
+    expect(await main(['--json', '--demo', '--all'], t.io)).toBe(0);
+    const w = JSON.parse(t.stdout());
+    expect(w.period.firstEventMs).toBeGreaterThanOrEqual(NOW - 30 * 86_400_000);
+  });
+});
+
 describe('main: hardening', () => {
   it('caps long project names in --json --include-names', async () => {
     const root = fixtureRoot();
