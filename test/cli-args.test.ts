@@ -69,6 +69,11 @@ describe('parseCli', () => {
     expect(dec.periodKind).toBe('month');
   });
 
+  it('--month on the month in progress ends now, not on its last day', () => {
+    const cfg = parseCli(['--month', '2026-10'], ctx());
+    expect([cfg.sinceMs, cfg.untilMs]).toEqual([Date.parse('2026-10-01T00:00:00Z'), NOW]);
+  });
+
   it('--all, --days, --idle, --plan, --seed, --include-names, --prices, --open', () => {
     expect(parseCli(['--all'], ctx()).sinceMs).toBe(0);
     const cfg = parseCli(

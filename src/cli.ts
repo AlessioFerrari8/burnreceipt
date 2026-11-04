@@ -218,6 +218,9 @@ export function parseCli(argv: string[], ctx: CliContext): CliConfig {
       month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, '0')}-01`;
     sinceMs = localMidnight(`${v.month}-01`, tz);
     untilMs = localMidnight(next, tz);
+    // The month in progress ends now: its last day is still ahead, so the label would
+    // show future days and the current streak could never reach "today".
+    if (sinceMs < ctx.nowMs) untilMs = Math.min(untilMs, ctx.nowMs);
     periodKind = 'month';
   } else if (v.all) {
     sinceMs = 0;
