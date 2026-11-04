@@ -318,7 +318,8 @@ export async function collectEvents(
     const fileEvents: Event[] = [];
     try {
       for await (const e of adapter.read(files[i], stats)) fileEvents.push(e);
-      events.push(...fileEvents);
+      // Not push(...fileEvents): a spread of ~120k+ items throws RangeError, which would drop the file.
+      for (const e of fileEvents) events.push(e);
     } catch (err) {
       // Permission denied, or the file vanished during the scan: skip the whole file
       // (its events and its counters) and go on (spec §12).

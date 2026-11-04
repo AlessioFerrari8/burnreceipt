@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { claudeCode } from '../src/adapters/claude-code';
 import { type CliContext, collectEvents, type Io, main, onStdoutError } from '../src/cli';
 import { VERSION } from '../src/constants';
-import type { SourceStats } from '../src/types';
+import type { AgentAdapter, SourceFile, SourceStats } from '../src/types';
 import { PROJECT_MAIN, writeFixtureTree } from './helpers/fixture';
 import { tmpDir } from './helpers/pipeline';
 import { pngInfo } from './helpers/png';
@@ -246,6 +246,32 @@ describe('collectEvents', () => {
     expect(t.stderr()).toBe('warning: skipped 1 unreadable transcript (ENOENT)');
     expect(t.stderr()).not.toContain('missing.jsonl');
     expect(t.stderr()).not.toContain(root);
+  });
+});
+
+describe('collectEvents: large files', () => {
+  it('keeps a file with more events than a spread call can take', async () => {
+    const count = 200_000;
+    const adapter: AgentAdapter = {
+      id: 'fake',
+      displayName: 'Fake',
+      discover: async () => [],
+      read: async function* () {
+        for (let i = 0; i < count; i++) yield { kind: 'tick', ts: i, session: 's' };
+      },
+    };
+    const file: SourceFile = {
+      path: 'a.jsonl',
+      size: 0,
+      mtimeMs: 0,
+      projectKey: 'p',
+      isSubagent: false,
+    };
+    const t = fakeIo();
+    const stats: SourceStats = { files: 0, lines: 0, skippedLines: 0, bytes: 0 };
+    const events = await collectEvents(adapter, [file], stats, t.io);
+    expect(events).toHaveLength(count);
+    expect(t.stderr()).toBe('');
   });
 });
 
