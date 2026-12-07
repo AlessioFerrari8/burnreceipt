@@ -6,11 +6,11 @@
       inset: 0;
       overflow: hidden;
     }
+    /* No overflow: hidden here: with the tight tracking the last digit's ink ends past the box. */
     #intro-hero {
       color: var(--accent-from);
       font-size: 340px;
       width: 760px;
-      overflow: hidden;
     }
     #intro-hero.intro-words {
       white-space: normal;
@@ -22,6 +22,10 @@
       height: 0.92em;
       overflow: hidden;
       vertical-align: top;
+      /* The slot clips: inside it the digit keeps its full width, the tracking moves to the margin
+         (else each digit loses its right edge). */
+      letter-spacing: 0;
+      margin-right: -0.05em;
     }
     .intro-strip {
       display: flex;
