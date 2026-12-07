@@ -246,6 +246,24 @@ describe('audio', () => {
     expect(readdirSync(join(dir, 'assets')).filter((f) => f.startsWith('audio'))).toEqual([]);
   });
 
+  it('index.html declares the story language', async () => {
+    const dir = outDir();
+    await buildVideo({ story: yearStory({ lang: 'it' }), stats: yearStats, outDir: dir });
+    expect(read(dir, 'index.html')).toContain('<html lang="it">');
+  });
+
+  it('a rebuild can reuse the audio already copied into the output folder', async () => {
+    const src = join(tmpDir('br-audio-'), 'song.mp3');
+    const bytes = Buffer.from([0x49, 0x44, 0x33, 9, 8, 7]);
+    writeFileSync(src, bytes);
+    const dir = outDir();
+    await buildVideo({ story: yearStory(), stats: yearStats, outDir: dir, audio: src });
+    const inside = join(dir, 'assets', 'audio.mp3');
+    await buildVideo({ story: yearStory(), stats: yearStats, outDir: dir, audio: inside });
+    expect(readFileSync(inside).equals(bytes)).toBe(true);
+    expect(read(dir, 'index.html')).toContain('src="assets/audio.mp3"');
+  });
+
   it('rejects an audio file with another extension or a folder', async () => {
     const base = tmpDir('br-audio-');
     writeFileSync(join(base, 'a.txt'), 'x');
@@ -300,6 +318,11 @@ describe('formatValue', () => {
     expect(formatValue('a.durationMs', { a: { durationMs: 1_500_000 } }, 'en')).toBe(
       `25${NBSP}min`,
     );
+  });
+
+  it('array elements under an Ms key are durations too', () => {
+    const hourMs = Array.from({ length: 24 }, (_, i) => (i === 10 ? 7_200_000 : 0));
+    expect(formatValue('rhythm.hourMs.10', { rhythm: { hourMs } }, 'en')).toBe(`2.0${NBSP}h`);
   });
 
   it('formats dollars, tokens, shares and the busiest hour', () => {
@@ -362,6 +385,33 @@ describe('privacy and escaping', () => {
       'Project A',
     ]);
     expect(resolvedStory(dir).scenes.find((s) => s.id === 'project')?.title).toBe('Project B');
+  });
+
+  it('only a whole value equal to a hidden name is aliased', async () => {
+    const stats = clone(yearStats);
+    stats.year.projects.top = [
+      { ...stats.year.projects.top[0], name: 'app' },
+      { ...stats.year.projects.top[0], name: 'arch' },
+      { ...stats.year.projects.top[0], name: 'demo-app' },
+    ];
+    stats.year.projects.count = 3;
+    stats.year.persona.title = 'Night Shift Architect';
+    const dir = outDir();
+    await buildVideo({
+      story: yearStory({ hiddenProjects: ['app', 'arch'] }),
+      stats,
+      outDir: dir,
+    });
+    const written = JSON.parse(read(dir, 'stats.json'));
+    expect(written.year.projects.top.map((p: { name: string }) => p.name)).toEqual([
+      'Project A',
+      'Project B',
+      'demo-app',
+    ]);
+    expect(written.year.persona.title).toBe('Night Shift Architect');
+    expect(resolvedStory(dir).scenes.find((s) => s.id === 'persona')?.title).toBe(
+      'Night Shift Architect',
+    );
   });
 
   it('names are HTML-escaped', async () => {
@@ -435,6 +485,13 @@ describe('output folder', () => {
         buildVideo({ story: yearStory(), stats: yearStats, outDir: dir }),
       ).rejects.toThrow(/template/);
     }
+  });
+
+  it('refuses a folder that contains the template', async () => {
+    await expect(
+      buildVideo({ story: yearStory(), stats: yearStats, outDir: SKILL_DIR }),
+    ).rejects.toThrow(/contain the template/);
+    expect(existsSync(join(SKILL_DIR, '.burnreceipt-video'))).toBe(false);
   });
 
   it('rejects an invalid story', async () => {

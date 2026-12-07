@@ -163,7 +163,8 @@ function formatDay(day, locale) {
 }
 
 function formatPrintable(path, value, locale) {
-  const last = path.split('.').at(-1);
+  // An array element such as rhythm.hourMs.10 takes its unit from the array's key.
+  const last = path.split('.').findLast((seg) => !/^\d+$/.test(seg)) ?? '';
   if (isObject(value)) {
     return nbsp(`≈ ${hoursText(value.value, locale)} h`);
   }
@@ -282,22 +283,12 @@ function aliasesFor(stats, period, hidden) {
   return aliases;
 }
 
-const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** Deep copy of stats where every string equal to a hidden name, or containing it, is aliased. */
+/** Deep copy of stats where every string value equal to a hidden name becomes its alias. */
 function aliasStats(stats, period, hidden) {
   const aliases = aliasesFor(stats, period, hidden);
   const copy = structuredClone(stats);
   if (aliases.size === 0) return copy;
-  const patterns = [...aliases]
-    .sort((a, b) => b[0].length - a[0].length)
-    .map(([name, alias]) => [new RegExp(escapeRegExp(name), 'gi'), alias]);
-  const rename = (s) => {
-    if (aliases.has(s)) return aliases.get(s);
-    let out = s;
-    for (const [re, alias] of patterns) out = out.replace(re, () => alias);
-    return out;
-  };
+  const rename = (s) => (aliases.has(s) ? aliases.get(s) : s);
   const walk = (node) => {
     for (const key of Object.keys(node)) {
       const v = node[key];
@@ -684,7 +675,7 @@ function render(template, values) {
   });
 }
 
-function indexHtml(scenes, durationS, audio) {
+function indexHtml(scenes, durationS, audio, lang) {
   const hosts = scenes
     .map(
       (s) => `      <div
@@ -704,7 +695,7 @@ function indexHtml(scenes, durationS, audio) {
     ? `\n      <audio id="soundtrack" class="clip" src="assets/audio${audio}" data-start="0" data-duration="${durationS}" data-volume="1" data-track-index="2" data-fade-out="1"></audio>`
     : '';
   return `<!doctype html>
-<html lang="en">
+<html lang="${lang}">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=${WIDTH}, height=${HEIGHT}" />
@@ -779,14 +770,16 @@ export async function buildVideo({ story, stats, outDir, audio }) {
     return [s.id, html];
   });
 
+  // Read before prepareOutDir: on a rebuild the audio may be the copy inside outDir.
+  const audioBytes = audioExt ? readFileSync(audio) : null;
   prepareOutDir(dir);
   writeFileSync(join(dir, MARKER), 'Built by burnreceipt build-video.mjs; safe to rebuild.\n');
   copyFileSync(join(TEMPLATE_DIR, 'styles.css'), join(dir, 'styles.css'));
   cpSync(join(TEMPLATE_DIR, 'assets'), join(dir, 'assets'), { recursive: true });
   mkdirSync(join(dir, 'compositions'));
   for (const [id, html] of files) writeFileSync(join(dir, 'compositions', `${id}.html`), html);
-  if (audioExt) copyFileSync(audio, join(dir, 'assets', `audio${audioExt}`));
-  writeFileSync(join(dir, 'index.html'), indexHtml(scenes, durationS, audioExt));
+  if (audioBytes) writeFileSync(join(dir, 'assets', `audio${audioExt}`), audioBytes);
+  writeFileSync(join(dir, 'index.html'), indexHtml(scenes, durationS, audioExt, locale));
   writeFileSync(join(dir, 'stats.json'), `${JSON.stringify(aliased, null, 2)}\n`);
   const resolved = { version: 1, period, lang: locale, scenes };
   writeFileSync(join(dir, 'story.json'), `${JSON.stringify(resolved, null, 2)}\n`);
