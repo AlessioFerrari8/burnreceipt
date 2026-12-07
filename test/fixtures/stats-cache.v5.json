@@ -1,0 +1,37 @@
+{
+  "version": 5,
+  "lastComputedDate": "2026-09-30",
+  "dailyActivity": [
+    { "date": "2026-08-11", "messageCount": 120, "sessionCount": 3, "toolCallCount": 40 },
+    { "date": "2026-08-12", "messageCount": 80, "sessionCount": 2, "toolCallCount": 25 },
+    { "date": "2026-09-30", "messageCount": 15, "sessionCount": 1, "toolCallCount": 4 }
+  ],
+  "dailyModelTokens": [
+    { "date": "2026-08-11", "tokensByModel": { "claude-sonnet-5": 734443 } },
+    { "date": "2026-08-12", "tokensByModel": { "claude-sonnet-5": 100000, "claude-haiku-5": 5000 } }
+  ],
+  "dailyModelTokensVersion": 5,
+  "modelUsage": {
+    "claude-sonnet-5": {
+      "inputTokens": 1000,
+      "outputTokens": 2000,
+      "cacheReadInputTokens": 30000,
+      "cacheCreationInputTokens": 4000,
+      "webSearchRequests": 0,
+      "costUSD": 0,
+      "contextWindow": 0,
+      "maxOutputTokens": 0
+    }
+  },
+  "totalSessions": 6,
+  "totalMessages": 215,
+  "longestSession": {
+    "sessionId": "00000000-0000-4000-8000-000000000001",
+    "timestamp": "2026-08-11T17:01:44.666Z",
+    "duration": 146000000,
+    "messageCount": 90
+  },
+  "firstSessionDate": "2026-08-11T17:01:44.666Z",
+  "hourCounts": { "6": 2, "9": 10, "17": 4, "23": 1 },
+  "shotDistribution": {}
+}
