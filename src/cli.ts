@@ -20,15 +20,15 @@ import {
   REPO_URL,
   VERSION,
 } from './constants';
-import { demoEvents } from './demo';
+import { demoEvents, demoYearSources } from './demo';
 import { isUserError, userError } from './errors';
 import { truncate } from './format';
 import { buildHighlights } from './highlights';
 import { openFile } from './open';
 import { writeOutputs } from './output';
 import { loadPriceTable, mergePriceTables, PRICES } from './prices';
-import { readHistory } from './sources/history';
-import { readStatsCache } from './sources/stats-cache';
+import { type HistoryEntry, readHistory } from './sources/history';
+import { readStatsCache, type StatsCache } from './sources/stats-cache';
 import { summary } from './term';
 import { addDays, isValidTimeZone, localMidnight, localParts, systemTimeZone } from './time';
 import type {
@@ -204,11 +204,10 @@ export function parseCli(argv: string[], ctx: CliContext): CliConfig {
   if (v.demo && (v['dry-run'] || v['list-files'])) {
     throw userError('--demo reads no files, so --dry-run and --list-files do not apply.');
   }
-  if (v.highlights && v.demo) throw userError('--demo does not support --highlights yet.');
+  if (v.highlights && v.demo) throw userError('--demo does not support --highlights.');
   if (v.highlights && v.year === undefined && v.month === undefined)
     throw userError('--highlights needs --year or --month.');
   if (v.year !== undefined) {
-    if (v.demo) throw userError('--demo does not support --year yet.');
     // No yearly images yet: the video is made by the skill from the JSON.
     if (!v.json && !v.highlights && !v['dry-run'] && !v['list-files'])
       throw userError('--year prints JSON only for now: add --json or --highlights.');
@@ -586,13 +585,29 @@ async function fillDeletedDays(w: Wrapped, cfg: CliConfig): Promise<Wrapped> {
   };
 }
 
-/**
- * --year: history and the stats cache for the whole year, plus the transcripts of its last
- * DEFAULT_DAYS days for exact hours and cost. Prints JSON only (the video is made from it).
- */
-async function runYear(cfg: CliConfig, options: Options, io: Io): Promise<number> {
-  const year = yearOf(cfg);
-  const recentSince = recentWindowSince(cfg.sinceMs, cfg.untilMs);
+interface YearSources {
+  history: HistoryEntry[];
+  cache: StatsCache | null;
+  recent: Wrapped | null;
+  warnings: string[];
+}
+
+/** --demo --year: one seeded event stream gives the history, the cache and the transcripts. Reads nothing. */
+function demoSources(cfg: CliConfig, recentSince: number, options: Options): YearSources {
+  const { events, history, cache } = demoYearSources(cfg.seed, cfg.sinceMs, cfg.untilMs, cfg.tz);
+  const stats: SourceStats = { files: 0, lines: 0, skippedLines: 0, bytes: 0 };
+  const recentEvents = events.filter((e) => e.ts >= recentSince);
+  const w = aggregate(recentEvents, { ...options, sinceMs: recentSince }, stats);
+  return { history, cache, recent: w.sessions.count > 0 ? w : null, warnings: [] };
+}
+
+/** The real files; null when --list-files or --dry-run already printed their output. */
+async function diskSources(
+  cfg: CliConfig,
+  recentSince: number,
+  options: Options,
+  io: Io,
+): Promise<YearSources | null> {
   // stat() only, before any read: --dry-run and --list-files must open nothing.
   const files = await claudeCode.discover({ configDir: cfg.claudeDir, sinceMs: recentSince });
   if (cfg.mode === 'listFiles') {
@@ -600,11 +615,11 @@ async function runYear(cfg: CliConfig, options: Options, io: Io): Promise<number
     for (const f of files) io.out(`${String(f.size).padStart(12)}  ${f.path}`);
     for (const f of extra) io.out(`${String(f.size).padStart(12)}  ${f.path}`);
     io.err(`${files.length + extra.length} files`);
-    return 0;
+    return null;
   }
   if (cfg.mode === 'dryRun') {
     io.out(dryRunText(files, cfg, await yearFiles(cfg.claudeDir)));
-    return 0;
+    return null;
   }
 
   const warnings: string[] = [];
@@ -624,6 +639,21 @@ async function runYear(cfg: CliConfig, options: Options, io: Io): Promise<number
     const w = aggregate(events, { ...options, sinceMs: recentSince }, stats);
     if (w.sessions.count > 0) recent = w;
   }
+  return { history, cache, recent, warnings };
+}
+
+/**
+ * --year: history and the stats cache for the whole year, plus the transcripts of its last
+ * DEFAULT_DAYS days for exact hours and cost. Prints JSON only (the video is made from it).
+ */
+async function runYear(cfg: CliConfig, options: Options, io: Io): Promise<number> {
+  const year = yearOf(cfg);
+  const recentSince = recentWindowSince(cfg.sinceMs, cfg.untilMs);
+  const sources = cfg.demo
+    ? demoSources(cfg, recentSince, options)
+    : await diskSources(cfg, recentSince, options, io);
+  if (sources === null) return 0; // --list-files or --dry-run printed their own output
+  const { history, cache, recent, warnings } = sources;
 
   const yearWarnings: string[] = [];
   const stats = buildYear({
@@ -654,7 +684,7 @@ async function runYear(cfg: CliConfig, options: Options, io: Io): Promise<number
   const out = recent
     ? { ...withCappedNames(recent), year: stats, warnings: allWarnings }
     : {
-        app: { name: APP_NAME, version: VERSION, demo: false },
+        app: { name: APP_NAME, version: VERSION, demo: cfg.demo },
         period: {
           sinceMs: cfg.sinceMs,
           untilMs: cfg.untilMs,

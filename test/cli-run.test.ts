@@ -303,6 +303,45 @@ describe('main: --demo --all', () => {
   });
 });
 
+describe('main: --demo --year', () => {
+  it('--demo --year 2026 --json prints a yearly aggregate from fake data', async () => {
+    const t = fakeIo();
+    expect(await main(['--demo', '--year', '2026', '--json'], t.io)).toBe(0);
+    const out = JSON.parse(t.stdout());
+    expect(out.app.demo).toBe(true);
+    expect(out.year.year).toBe(2026);
+    expect(out.year.coverage.statsCache).not.toBeNull();
+    expect(out.year.coverage.statsCache.to).toBe('2026-10-11');
+    expect(typeof out.year.cost.exactYearUsd).toBe('number');
+    expect(out.year.cost.recentUsd).toBe(out.cost.totalUsd);
+    expect(out.year.prompts).toBeGreaterThan(1000);
+    expect(out.warnings.some((w: string) => w.startsWith('stats-cache.json stops'))).toBe(false);
+  });
+
+  it('is identical for the same --seed and differs between seeds', async () => {
+    const run = async (seed: string) => {
+      const t = fakeIo();
+      expect(await main(['--demo', '--year', '2026', '--json', '--seed', seed], t.io)).toBe(0);
+      return t.stdout();
+    };
+    const a = await run('7');
+    expect(await run('7')).toBe(a);
+    expect(await run('8')).not.toBe(a);
+  });
+
+  it('reads no file: --claude-dir changes nothing but a note', async () => {
+    const full = fixtureRoot();
+    writeYearSources(full);
+    const a = fakeIo();
+    expect(await main(['--demo', '--year', '2026', '--json', '--claude-dir', full], a.io)).toBe(0);
+    const b = fakeIo();
+    const empty = tmpDir('br-empty-');
+    expect(await main(['--demo', '--year', '2026', '--json', '--claude-dir', empty], b.io)).toBe(0);
+    expect(a.stdout()).toBe(b.stdout());
+    expect(a.stderr()).toMatch(/note: --claude-dir has no effect with --demo/);
+  });
+});
+
 describe('main: hardening', () => {
   it('caps long project names in --json --include-names', async () => {
     const root = fixtureRoot();
