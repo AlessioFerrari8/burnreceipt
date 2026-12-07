@@ -83,11 +83,12 @@ In a yearly `stats.json`, `period.*` describes the recent window of the root key
 
 For a monthly story use the root keys: `activeMs`, `prompts.count`, `sessions.count`, `projects.top.0.name`, `persona.title`, `persona.reason`, `period.label`, `counters.*`.
 
-`year.persona.reason` and `persona.reason` are fixed English sentences. Use them only in an English story; in any other language, paraphrase the persona in the story's language with the numeric keys.
+`year.persona.title`, `year.persona.reason`, `persona.title` and `persona.reason` are fixed English text. Use the reason only in an English story; in any other language, paraphrase the persona in the story's language with the numeric keys. The title may stay as a name or be translated in your own words.
 
 ### Words
 
 - Tell what the user built from the excerpt, but never quote a prompt word for word: paraphrase the openers.
+- Most scenes already show their main figure large (hours, the project's prompts, the receipt rows): the line should add something, not repeat that number.
 - Never write a hidden project name, in any case. A placeholder that points at one is fine.
 
 ## 7. Validate
@@ -97,10 +98,12 @@ Run `node "<skill dir>/scripts/validate-story.mjs" story.json stats.json`. Fix e
 ## 8. Check the renderer
 
 1. `node --version` must be 22.19 or newer.
-2. Run `HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 doctor --json` and read `.ok` (it always exits 0).
-3. If a check fails, name it and tell the user how to fix it:
+2. Run `HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 doctor --json` and read `.ok` (it always exits 0). Optional checks (`optional: true`, such as `Version`, whisper-cpp, Kokoro, MusicGen) can fail without making `.ok` false: ignore them.
+3. If `.ok` is false, the failing checks are those in `checks` with `ok: false` and no `optional: true`. Name each one and tell the user how to fix it:
    - Chrome: `HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 browser ensure`.
-   - FFmpeg: install it with the system package manager, or set `HYPERFRAMES_FFMPEG_PATH` and `HYPERFRAMES_FFPROBE_PATH`.
+   - FFmpeg or FFprobe: install FFmpeg with the system package manager, or set `HYPERFRAMES_FFMPEG_PATH` and `HYPERFRAMES_FFPROBE_PATH` to the binaries (the Ubuntu snap installs FFprobe as `/snap/bin/ffmpeg.ffprobe`, not on the `PATH`). Run `doctor` again with them set, and set them for step 10 too.
+
+Rendering needs Internet: `npx` downloads HyperFrames and the video loads GSAP from jsDelivr. burnreceipt itself stays offline.
 
 If the renderer cannot be fixed now, go to step 11.
 
