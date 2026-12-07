@@ -35,7 +35,7 @@ describe('prices', () => {
   it('has a dated official snapshot with finite prices', () => {
     expect(PRICES.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(PRICES.source).toBe('https://platform.claude.com/docs/en/about-claude/pricing');
-    expect(PRICES.rules.length).toBe(21);
+    expect(PRICES.rules.length).toBe(23);
     for (const r of PRICES.rules)
       for (const v of Object.values(r.price)) expect(Number.isFinite(v)).toBe(true);
   });
@@ -78,6 +78,13 @@ describe('prices', () => {
     const long = usage('claude-haiku-5-5', { input: 50_000, cacheRead: 60_000, output: 1e6 });
     expect(usageCostUsd(short, PRICES)).toBeCloseTo(0.05 * 0.1 + 0.5, 10);
     expect(usageCostUsd(long, PRICES)).toBeCloseTo(0.05 * 0.5 + 0.06 * 0.05 + 2.5, 10);
+  });
+
+  it('prices Fable 5.2 and Mythos 5.2 (table of 2026-12-07)', () => {
+    for (const id of ['claude-fable-5-2', 'claude-mythos-5-2']) {
+      const u = usage(id, { input: 1e6, cacheRead: 1e6, output: 1e6 });
+      expect(usageCostUsd(u, PRICES)).toBeCloseTo(8 + 0.2 + 40, 10);
+    }
   });
 
   it('maps models to families by substring', () => {

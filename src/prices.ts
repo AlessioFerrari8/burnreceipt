@@ -18,12 +18,14 @@ const p = (input: number, cw5m: number, cw1h: number, cr: number, out: number): 
 // Prices are quoted in USD per million tokens (MTok) on the official page.
 const TOKENS_PER_MTOK = 1_000_000;
 
-// Source: https://platform.claude.com/docs/en/about-claude/pricing (fetched 2026-10-11).
+// Source: https://platform.claude.com/docs/en/about-claude/pricing (fetched 2026-12-07).
 // USD per million tokens. Fast-mode/data-residency multipliers are ignored (approximate by design).
 export const PRICES: PriceTable = {
-  date: '2026-10-11',
+  date: '2026-12-07',
   source: 'https://platform.claude.com/docs/en/about-claude/pricing',
   rules: [
+    { id: 'claude-fable-5-2', price: p(8, 10, 16, 0.2, 40) },
+    { id: 'claude-mythos-5-2', price: p(8, 10, 16, 0.2, 40) },
     { id: 'claude-fable-5-1', price: p(10, 12.5, 20, 0.25, 50) },
     { id: 'claude-mythos-5-1', price: p(10, 12.5, 20, 0.25, 50) },
     { id: 'claude-fable-5', price: p(10, 12.5, 20, 1, 50) },
