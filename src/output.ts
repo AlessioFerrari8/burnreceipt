@@ -23,12 +23,18 @@ async function removeAll(paths: string[]): Promise<void> {
 async function removeCreatedDirs(outDir: string, firstCreated: string | undefined): Promise<void> {
   if (!firstCreated) return; // the folder existed before this run: never remove it
   let dir = resolve(outDir); // mkdir reports firstCreated as an absolute path
+  console.error('[br-debug] resolve(outDir)=%j firstCreated=%j', dir, firstCreated);
   for (;;) {
     // Never climb above the first folder this run created.
-    if (dir !== firstCreated && !dir.startsWith(firstCreated + sep)) return;
+    if (dir !== firstCreated && !dir.startsWith(firstCreated + sep)) {
+      console.error('[br-debug] stop: outside firstCreated %j', dir);
+      return;
+    }
     try {
       await rmdir(dir); // fails on a non-empty folder, so nothing that holds files is ever removed
-    } catch {
+      console.error('[br-debug] rmdir ok %j', dir);
+    } catch (e) {
+      console.error('[br-debug] rmdir failed %j %s', dir, (e as Error).message);
       return;
     }
     if (dir === firstCreated) return;
