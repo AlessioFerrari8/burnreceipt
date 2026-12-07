@@ -84,7 +84,7 @@ function daysFrom(from: string, to: string): string[] {
 }
 
 /** Last non-empty path segment; Windows paths too, which node:path on POSIX does not split. */
-function projectName(path: string): string {
+export function projectName(path: string): string {
   const parts = path.split(/[\\/]/).filter((p) => p !== '');
   return truncate(parts[parts.length - 1] ?? path, MAX_NAME_CHARS);
 }
@@ -137,27 +137,28 @@ function hours(entries: HistoryEntry[], input: YearInput, bounds: YearBounds) {
   };
 }
 
-function projects(entries: HistoryEntry[], input: YearInput, tz: string): YearStats['projects'] {
-  const byPath = new Map<string, { prompts: number; days: Set<string> }>();
+/** Paths with their entries, most prompts first, ties by path: the order --highlights shares. */
+export function rankProjects(entries: HistoryEntry[]): [string, HistoryEntry[]][] {
+  const byPath = new Map<string, HistoryEntry[]>();
   for (const e of entries) {
-    let p = byPath.get(e.project);
-    if (!p) {
-      p = { prompts: 0, days: new Set() };
-      byPath.set(e.project, p);
-    }
-    p.prompts++;
-    p.days.add(localParts(e.ts, tz).date);
+    const list = byPath.get(e.project);
+    if (list) list.push(e);
+    else byPath.set(e.project, [e]);
   }
-  const ranked = [...byPath.entries()].sort(
-    ([pathA, a], [pathB, b]) => b.prompts - a.prompts || byText(pathA, pathB),
+  return [...byPath.entries()].sort(
+    ([pathA, a], [pathB, b]) => b.length - a.length || byText(pathA, pathB),
   );
+}
+
+function projects(entries: HistoryEntry[], input: YearInput, tz: string): YearStats['projects'] {
+  const ranked = rankProjects(entries);
   return {
-    count: byPath.size,
-    top: ranked.slice(0, TOP_PROJECTS).map(([path, p], i) => {
-      const days = [...p.days].sort();
+    count: ranked.length,
+    top: ranked.slice(0, TOP_PROJECTS).map(([path, list], i) => {
+      const days = [...new Set(list.map((e) => localParts(e.ts, tz).date))].sort();
       return {
         name: input.includeNames ? projectName(path) : projectAlias(i),
-        prompts: p.prompts,
+        prompts: list.length,
         activeDays: days.length,
         firstDay: days[0],
         lastDay: days[days.length - 1],

@@ -23,6 +23,7 @@ import {
 import { demoEvents } from './demo';
 import { isUserError, userError } from './errors';
 import { truncate } from './format';
+import { buildHighlights } from './highlights';
 import { openFile } from './open';
 import { writeOutputs } from './output';
 import { loadPriceTable, mergePriceTables, PRICES } from './prices';
@@ -48,7 +49,7 @@ export interface CliContext {
   homeDir: string;
   systemTz: string;
 }
-export type CliMode = 'run' | 'json' | 'dryRun' | 'listFiles' | 'help' | 'version';
+export type CliMode = 'run' | 'json' | 'dryRun' | 'listFiles' | 'highlights' | 'help' | 'version';
 export interface CliConfig {
   mode: CliMode;
   demo: boolean;
@@ -76,6 +77,7 @@ const OPTIONS = {
   year: { type: 'string' },
   all: { type: 'boolean' },
   json: { type: 'boolean' },
+  highlights: { type: 'boolean' },
   demo: { type: 'boolean' },
   seed: { type: 'string' },
   'dry-run': { type: 'boolean' },
@@ -108,6 +110,8 @@ Period (default: last ${DEFAULT_DAYS} days)
 Output
   --out <dir>          folder for the images (default ./${DEFAULT_OUT_DIR}/)
   --json               print the numbers as JSON instead of rendering images
+  --highlights         print an excerpt of your prompts (JSON) for the agent writing the story;
+                       needs --year or --month
   --open               open receipt.png when done
   --no-color           no colors (NO_COLOR is respected too)
 
@@ -194,17 +198,20 @@ export function parseCli(argv: string[], ctx: CliContext): CliConfig {
   if (periodFlags + (v.all === true ? 1 : 0) > 1) {
     throw userError('Use only one of --days, --month, --year, --all.');
   }
-  if ([v.json, v['dry-run'], v['list-files']].filter(Boolean).length > 1) {
-    throw userError('Use only one of --json, --dry-run, --list-files.');
+  if ([v.json, v.highlights, v['dry-run'], v['list-files']].filter(Boolean).length > 1) {
+    throw userError('Use only one of --json, --highlights, --dry-run, --list-files.');
   }
   if (v.demo && (v['dry-run'] || v['list-files'])) {
     throw userError('--demo reads no files, so --dry-run and --list-files do not apply.');
   }
+  if (v.highlights && v.demo) throw userError('--demo does not support --highlights yet.');
+  if (v.highlights && v.year === undefined && v.month === undefined)
+    throw userError('--highlights needs --year or --month.');
   if (v.year !== undefined) {
     if (v.demo) throw userError('--demo does not support --year yet.');
     // No yearly images yet: the video is made by the skill from the JSON.
-    if (!v.json && !v['dry-run'] && !v['list-files'])
-      throw userError('--year prints JSON only for now: add --json.');
+    if (!v.json && !v.highlights && !v['dry-run'] && !v['list-files'])
+      throw userError('--year prints JSON only for now: add --json or --highlights.');
   }
 
   const tz = v.tz ?? ctx.systemTz;
@@ -257,11 +264,13 @@ export function parseCli(argv: string[], ctx: CliContext): CliConfig {
       ? 'version'
       : v.json
         ? 'json'
-        : v['dry-run']
-          ? 'dryRun'
-          : v['list-files']
-            ? 'listFiles'
-            : 'run';
+        : v.highlights
+          ? 'highlights'
+          : v['dry-run']
+            ? 'dryRun'
+            : v['list-files']
+              ? 'listFiles'
+              : 'run';
   return {
     mode,
     demo: v.demo === true,
@@ -511,6 +520,8 @@ export function ignoredFlagNotes(argv: string[], cfg: CliConfig): string[] {
       notes.push('--open has no effect with --dry-run (no image is written).');
     if (cfg.mode === 'listFiles')
       notes.push('--open has no effect with --list-files (no image is written).');
+    if (cfg.mode === 'highlights')
+      notes.push('--open has no effect with --highlights (no image is written).');
   }
   return notes.map((n) => `note: ${n}`);
 }
@@ -660,6 +671,22 @@ async function runYear(cfg: CliConfig, options: Options, io: Io): Promise<number
   return 0;
 }
 
+/** --highlights: only history.jsonl is opened; stdout is the JSON excerpt and nothing else. */
+async function runHighlights(cfg: CliConfig, io: Io): Promise<number> {
+  const warnings: string[] = [];
+  const { entries } = await readHistory(
+    cfg.claudeDir,
+    { sinceMs: cfg.sinceMs, untilMs: cfg.untilMs },
+    { withText: true },
+    warnings,
+  );
+  for (const warning of warnings) io.err(`warning: ${warning}`);
+  const period = `${localParts(cfg.sinceMs, cfg.tz).date} .. ${localParts(cfg.untilMs - 1, cfg.tz).date}`;
+  const h = buildHighlights(entries, { includeNames: cfg.includeNames, tz: cfg.tz, period });
+  io.out(JSON.stringify(h, null, 2));
+  return 0;
+}
+
 async function run(argv: string[], io: Io): Promise<number> {
   const cfg = parseCli(argv, io.ctx);
   if (cfg.mode !== 'help' && cfg.mode !== 'version')
@@ -672,6 +699,8 @@ async function run(argv: string[], io: Io): Promise<number> {
     io.out(VERSION);
     return 0;
   }
+
+  if (cfg.mode === 'highlights') return runHighlights(cfg, io);
 
   const options: Options = {
     sinceMs: cfg.sinceMs,

@@ -577,3 +577,61 @@ describe('main: --month with deleted days', () => {
     expect(def.stdout()).not.toContain('history.jsonl');
   });
 });
+
+describe('main: --highlights', () => {
+  function root(): string {
+    const r = fixtureRoot();
+    writeYearSources(r);
+    return r;
+  }
+
+  it('prints only JSON on stdout, with aliases and no slash commands', async () => {
+    const t = fakeIo();
+    const out = tmpDir('br-out-');
+    expect(
+      await main(['--year', '2026', '--highlights', '--out', out, '--claude-dir', root()], t.io),
+    ).toBe(0);
+    const h = JSON.parse(t.stdout());
+    expect(h.period).toBe('2026-01-01 .. 2026-10-11');
+    expect(h.projects[0].name).toBe('Project A');
+    expect(h.projects[0].prompts).toBe(6);
+    expect(h.busiestDay.date).toBe('2026-03-02');
+    expect(t.stdout()).not.toContain('secret-client-acme');
+    expect(t.stdout()).not.toContain('/model opus');
+    expect(readdirSync(out)).toEqual([]);
+  });
+
+  it('--include-names shows the folder name', async () => {
+    const t = fakeIo();
+    expect(
+      await main(
+        ['--year', '2026', '--highlights', '--include-names', '--claude-dir', root()],
+        t.io,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(t.stdout()).projects[0].name).toBe('secret-client-acme');
+  });
+
+  it('works with --month and opens nothing but history.jsonl', async () => {
+    const r = root();
+    if (process.platform !== 'win32') {
+      // A FIFO blocks any read: opening the cache or the transcripts would hang the test.
+      rmSync(join(r, 'stats-cache.json'));
+      execFileSync('mkfifo', [join(r, 'stats-cache.json')]);
+    }
+    const t = fakeIo();
+    expect(await main(['--month', '2026-03', '--highlights', '--claude-dir', r], t.io)).toBe(0);
+    const h = JSON.parse(t.stdout());
+    expect(h.period).toBe('2026-03-01 .. 2026-03-31');
+    expect(h.projects[0].prompts).toBe(3);
+  });
+
+  it('a missing history gives valid empty JSON and a warning', async () => {
+    const t = fakeIo();
+    expect(
+      await main(['--year', '2026', '--highlights', '--claude-dir', tmpDir('br-empty-')], t.io),
+    ).toBe(0);
+    expect(JSON.parse(t.stdout())).toMatchObject({ projects: [], busiestDay: null });
+    expect(t.stderr()).toContain('warning: history.jsonl not found or unreadable');
+  });
+});
