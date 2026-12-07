@@ -1,0 +1,215 @@
+<template>
+  <style>
+    /*%%FONT_FACES%%*/
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #map-title {
+      color: var(--paper);
+      font-size: 68px;
+    }
+    #map-line {
+      margin-top: 24px;
+      color: var(--muted-on-dark);
+      font-size: 30px;
+    }
+    #map-grid {
+      position: absolute;
+      left: 120px;
+      top: 600px;
+      width: 768px;
+      display: flex;
+      gap: 64px;
+    }
+    .map-panel {
+      display: grid;
+      grid-template-columns: 60px repeat(7, 30px);
+      column-gap: 6px;
+      row-gap: 6px;
+      align-items: center;
+    }
+    .map-mark {
+      font-family: var(--mono);
+      font-size: 20px;
+      line-height: 30px;
+      color: var(--muted-on-dark);
+      white-space: nowrap;
+    }
+    .map-cell {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      background: var(--heat-0);
+    }
+    .map-cell.map-out {
+      background: transparent;
+    }
+    #map-cal {
+      position: absolute;
+      left: 120px;
+      top: 620px;
+      width: 768px;
+      display: grid;
+      grid-template-columns: repeat(7, 100px);
+      gap: 11px;
+    }
+    .map-day {
+      position: relative;
+      width: 100px;
+      height: 100px;
+      border-radius: 18px;
+      background: var(--heat-0);
+    }
+    .map-day.map-out {
+      background: transparent;
+    }
+    .map-day.map-partial {
+      background: transparent;
+      border: 3px dashed var(--muted-on-dark);
+    }
+    .map-num {
+      position: absolute;
+      left: 12px;
+      top: 8px;
+      font-family: var(--mono);
+      font-size: 26px;
+      line-height: 1.2;
+      color: var(--paper);
+      opacity: 0.7;
+    }
+  </style>
+  <div id="root" data-composition-id="map" data-width="1080" data-height="1920" data-register="%%REGISTER%%">
+    <div id="map-under" class="br-under" data-layout-ignore></div>
+    <div id="map-feed" class="br-feed">
+      <div id="map-sheet" class="br-sheet">
+        <div class="br-stage">
+          <div id="map-title" class="br-title">%%TITLE%%</div>
+          <div id="map-line" class="br-line">%%LINE%%</div>
+        </div>
+        <div id="map-grid"></div>
+        <div id="map-cal"></div>
+      </div>
+    </div>
+    <script type="application/json" id="map-data">%%DATA%%</script>
+  </div>
+  <script>
+    (() => {
+      /*%%RUNTIME%%*/
+      const data = BR.read("map-data");
+      const tl = gsap.timeline({ paused: true });
+      const HEAT = ["--heat-0", "--heat-1", "--heat-2", "--heat-3", "--heat-4"];
+      const heat = (level) =>
+        getComputedStyle(document.documentElement).getPropertyValue(HEAT[level]).trim();
+
+      /** One element per cell, rows = weeks; returns [cells of week 0, cells of week 1, ...]. */
+      function yearGrid() {
+        const grid = BR.byId("map-grid");
+        const half = Math.ceil(data.weeks.length / 2);
+        const marks = new Map(data.marks.map((m) => [m.week, m.text]));
+        const rows = [];
+        for (const part of [data.weeks.slice(0, half), data.weeks.slice(half)]) {
+          const panel = document.createElement("div");
+          panel.className = "map-panel";
+          part.forEach((week) => {
+            const index = rows.length;
+            const mark = document.createElement("div");
+            mark.className = "map-mark";
+            // Month names run down the whole grid, past the bottom of the safe area.
+            mark.setAttribute("data-layout-allow-safe-zone", "");
+            mark.textContent = marks.get(index) ?? "";
+            panel.append(mark);
+            const cells = [];
+            for (let i = 0; i < 7; i++) {
+              const level = week[i];
+              const cell = document.createElement("div");
+              cell.className = level < 0 ? "map-cell map-out" : "map-cell";
+              cell.dataset.c = level < 0 ? "rgba(0,0,0,0)" : heat(level);
+              panel.append(cell);
+              if (level > 0) cells.push(cell);
+            }
+            rows.push(cells);
+          });
+          grid.append(panel);
+        }
+        return rows;
+      }
+
+      const inked = [];
+
+      function monthGrid() {
+        const cal = BR.byId("map-cal");
+        const rows = [];
+        for (const week of data.weeks) {
+          const cells = [];
+          for (const d of week) {
+            const cell = document.createElement("div");
+            cell.className =
+              d.level < 0 ? "map-day map-out" : d.partial ? "map-day map-partial" : "map-day";
+            if (d.level >= 0) {
+              const num = document.createElement("div");
+              num.className = "map-num";
+              num.textContent = d.day;
+              cell.append(num);
+            }
+            cell.dataset.c = heat(Math.max(0, d.level));
+            cal.append(cell);
+            if (d.level > 0 && !d.partial) cells.push(cell);
+            // Paper numbers fade on the two lightest levels (lilac, cyan): they turn to ink with them.
+            if (d.level >= 3 && !d.partial) inked.push([rows.length, cell.firstChild]);
+          }
+          rows.push(cells);
+        }
+        return rows;
+      }
+
+      BR.build("map", () => {
+        const t0 = BR.feed(tl, "map", data);
+        const title = BR.byId("map-title");
+        const line = BR.byId("map-line");
+        BR.fitText(title, 68, 48, 2);
+        BR.fitText(line, 30, 24, 2);
+        const year = data.mode === "year";
+        const rows = year ? yearGrid() : monthGrid();
+        const board = BR.byId(year ? "map-grid" : "map-cal");
+        tl.fromTo(
+          [title, line],
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out", stagger: 0.12 },
+          t0,
+        );
+        tl.fromTo(board, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, t0 + 0.1);
+        // The year fills week by week, top to bottom, like lines out of a printer.
+        const span = Math.min(2.0, data.duration - t0 - 1.1);
+        const step = span / Math.max(1, rows.length);
+        rows.forEach((cells, i) => {
+          if (cells.length === 0) return;
+          // Calendar days carry their number, so they only change colour; year cells also pop.
+          tl.fromTo(
+            cells,
+            { backgroundColor: heat(0), scale: year ? 0.5 : 1 },
+            {
+              backgroundColor: (_, el) => el.dataset.c,
+              scale: 1,
+              duration: 0.3,
+              ease: year ? "back.out(2)" : "power2.out",
+            },
+            t0 + 0.35 + i * step,
+          );
+        });
+        for (const [i, num] of inked) {
+          tl.fromTo(
+            num,
+            { color: "rgba(244,241,232,1)", opacity: 0.7 },
+            { color: "rgba(23,22,26,1)", opacity: 1, duration: 0.3, ease: "power2.out" },
+            t0 + 0.35 + i * step,
+          );
+        }
+        BR.leave(tl, [title, line, board], data);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["map"] = tl;
+      });
+    })();
+  </script>
+</template>

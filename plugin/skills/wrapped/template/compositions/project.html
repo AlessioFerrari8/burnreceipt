@@ -1,0 +1,163 @@
+<template>
+  <style>
+    /*%%FONT_FACES%%*/
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #project-title {
+      color: var(--ink-muted);
+      font-size: 52px;
+      margin-bottom: 28px;
+    }
+    #project-name {
+      color: var(--ink);
+      font-size: 170px;
+      width: 760px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 0.95;
+    }
+    #project-ledger {
+      width: 660px;
+      margin-top: 72px;
+      border-top: 4px solid var(--ink);
+      padding-top: 20px;
+    }
+    .project-row {
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+      font-family: var(--mono);
+      font-size: 38px;
+      line-height: 1.6;
+      color: var(--ink);
+    }
+    .project-label {
+      flex: none;
+      max-width: 420px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .project-dots {
+      flex: 1;
+      min-width: 24px;
+      border-bottom: 4px dotted var(--ink-muted);
+      transform: translateY(-10px);
+    }
+    .project-value {
+      flex: none;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    #project-range {
+      margin-top: 8px;
+      font-size: 32px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+    }
+    #project-line {
+      margin-top: 56px;
+      color: var(--ink);
+    }
+  </style>
+  <div id="root" data-composition-id="project" data-width="1080" data-height="1920" data-register="%%REGISTER%%">
+    <div id="project-under" class="br-under" data-layout-ignore></div>
+    <div id="project-feed" class="br-feed">
+      <div id="project-sheet" class="br-sheet">
+        <div class="br-stage">
+          <div id="project-title" class="br-title">%%TITLE%%</div>
+          <div id="project-name" class="br-hero"></div>
+          <div id="project-ledger"></div>
+          <div id="project-range" class="br-mono"></div>
+          <div id="project-line" class="br-line">%%LINE%%</div>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="project-data">%%DATA%%</script>
+  </div>
+  <script>
+    (() => {
+      /*%%RUNTIME%%*/
+      const data = BR.read("project-data");
+      const tl = gsap.timeline({ paused: true });
+      BR.build("project", () => {
+        const t0 = BR.feed(tl, "project", data);
+        const title = BR.byId("project-title");
+        const name = BR.byId("project-name");
+        const ledger = BR.byId("project-ledger");
+        const range = BR.text("project-range", data.range);
+        const line = BR.byId("project-line");
+        // The title is usually the project name itself: then the title is the hero.
+        const hero = data.name === null || data.nameIsTitle ? title : name;
+        if (hero === title) {
+          name.textContent = title.textContent;
+          title.style.display = "none";
+        } else {
+          name.textContent = data.name;
+          BR.fitText(title, 52, 36, 2);
+        }
+        BR.fitName(name, 170, 110, 64, 3);
+        BR.fitText(line, 34, 26, 3);
+        const rows = data.rows.map((r) => {
+          const row = document.createElement("div");
+          row.className = "project-row";
+          for (const [cls, text] of [
+            ["project-label", r.label],
+            ["project-dots", ""],
+            ["project-value", r.value],
+          ]) {
+            const span = document.createElement("span");
+            span.className = cls;
+            span.textContent = text;
+            row.append(span);
+          }
+          ledger.append(row);
+          return row;
+        });
+        if (rows.length === 0) ledger.style.display = "none";
+
+        tl.fromTo(
+          title,
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out" },
+          t0,
+        );
+        const letters = BR.words(name);
+        tl.fromTo(
+          letters,
+          { opacity: 0.15, filter: "blur(6px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power2.out", stagger: 0.07 },
+          t0 + 0.1,
+        );
+        tl.fromTo(
+          ledger,
+          { borderTopColor: "rgba(23,22,26,0)" },
+          { borderTopColor: "rgba(23,22,26,1)", duration: 0.2, ease: "none" },
+          t0 + 0.5,
+        );
+        rows.forEach((row, i) => {
+          tl.fromTo(
+            row,
+            { clipPath: "inset(0 100% 0 0)" },
+            { clipPath: "inset(0 0% 0 0)", duration: 0.45, ease: "steps(14)" },
+            t0 + 0.6 + i * 0.4,
+          );
+        });
+        const after = t0 + 0.7 + rows.length * 0.4;
+        tl.fromTo(range, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, after);
+        tl.fromTo(
+          line,
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
+          after + 0.3,
+        );
+        BR.leave(tl, [title, name, ledger, range, line], data);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["project"] = tl;
+      });
+    })();
+  </script>
+</template>
