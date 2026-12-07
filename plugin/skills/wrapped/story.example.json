@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "period": "year",
+  "lang": "en",
+  "hiddenProjects": [],
+  "scenes": [
+    {
+      "id": "intro",
+      "title": "Your {{year.year}} with Claude Code",
+      "line": "{{year.activeDays}} days with an agent riding shotgun."
+    },
+    {
+      "id": "hours",
+      "title": "Time at the keyboard",
+      "line": "{{year.activeHours}} of real back-and-forth. Longer than most movie marathons."
+    },
+    {
+      "id": "map",
+      "title": "Your year, day by day",
+      "line": "Your longest streak ran {{year.longestStreak}} days in a row."
+    },
+    {
+      "id": "project",
+      "title": "{{year.projects.top.0.name}}",
+      "line": "{{year.projects.top.0.prompts}} prompts, from {{year.projects.top.0.firstDay}} to {{year.projects.top.0.lastDay}}."
+    },
+    {
+      "id": "top3",
+      "title": "Where the hours went",
+      "line": "{{year.projects.count}} projects touched, one clear favourite."
+    },
+    {
+      "id": "wildest",
+      "title": "The marathon",
+      "line": "On {{year.longestSession.date}} one session ran {{year.longestSession.messages}} messages. Nobody blinked."
+    },
+    {
+      "id": "habits",
+      "title": "Creature of habit",
+      "line": "Busiest day: {{year.busiestDay.date}}, with {{year.busiestDay.prompts}} prompts."
+    },
+    {
+      "id": "models",
+      "title": "Model of the year",
+      "line": "{{year.modelTokens.0.model}} carried {{year.modelTokens.0.tokens}} tokens."
+    },
+    {
+      "id": "persona",
+      "title": "{{year.persona.title}}",
+      "line": "{{year.persona.reason}}"
+    },
+    {
+      "id": "note",
+      "title": "One honest line",
+      "line": "Most of it was small fixes, and they added up."
+    },
+    {
+      "id": "receipt",
+      "title": "The receipt",
+      "line": "{{year.prompts}} prompts over {{period.label}}."
+    }
+  ]
+}

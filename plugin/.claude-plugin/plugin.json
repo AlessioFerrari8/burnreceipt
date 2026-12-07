@@ -1,0 +1,8 @@
+{
+  "name": "burnreceipt",
+  "version": "0.2.0",
+  "description": "Your coding-agent year, told as a video.",
+  "author": { "name": "Alessio Ferrari" },
+  "repository": "https://github.com/AlessioFerrari8/burnreceipt",
+  "license": "MIT"
+}

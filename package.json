@@ -20,8 +20,8 @@
     "build": "tsup",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "lint": "biome check src test",
-    "format": "biome check --write src test",
+    "lint": "biome check src test plugin",
+    "format": "biome check --write src test plugin",
     "prepublishOnly": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
