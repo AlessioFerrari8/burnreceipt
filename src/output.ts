@@ -22,22 +22,22 @@ async function removeAll(paths: string[]): Promise<void> {
 /** Removes the folders mkdir created (outDir up to firstCreated), only while they are empty. */
 async function removeCreatedDirs(outDir: string, firstCreated: string | undefined): Promise<void> {
   if (!firstCreated) return; // the folder existed before this run: never remove it
-  let dir = resolve(outDir); // mkdir reports firstCreated as an absolute path
-  console.error('[br-debug] resolve(outDir)=%j firstCreated=%j', dir, firstCreated);
+  // mkdir reports firstCreated as an absolute path; on Windows, Node 22+ adds the \\?\ namespace
+  // prefix (\\?\C:\... or \\?\UNC\server\...) that resolve() never does, so drop it first.
+  const top =
+    process.platform === 'win32'
+      ? firstCreated.replace(/^\\\\\?\\(UNC\\)?/, (_, unc) => (unc ? '\\\\' : ''))
+      : firstCreated;
+  let dir = resolve(outDir);
   for (;;) {
     // Never climb above the first folder this run created.
-    if (dir !== firstCreated && !dir.startsWith(firstCreated + sep)) {
-      console.error('[br-debug] stop: outside firstCreated %j', dir);
-      return;
-    }
+    if (dir !== top && !dir.startsWith(top + sep)) return;
     try {
       await rmdir(dir); // fails on a non-empty folder, so nothing that holds files is ever removed
-      console.error('[br-debug] rmdir ok %j', dir);
-    } catch (e) {
-      console.error('[br-debug] rmdir failed %j %s', dir, (e as Error).message);
+    } catch {
       return;
     }
-    if (dir === firstCreated) return;
+    if (dir === top) return;
     const parent = dirname(dir);
     if (parent === dir) return;
     dir = parent;

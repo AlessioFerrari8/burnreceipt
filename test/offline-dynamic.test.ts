@@ -11,6 +11,7 @@ import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type Io, main } from '../src/cli';
 import { writeFixtureTree } from './helpers/fixture';
@@ -173,7 +174,8 @@ describe('dynamic offline check of the bundle', () => {
     const log = join(tmpDir('br-trap-'), 'attempts.log');
     const home = tmpDir('br-home-');
     mkdirSync(home, { recursive: true });
-    const r = spawnSync(process.execPath, ['--import', trap, ...args], {
+    // --import takes a URL: a bare Windows path (C:\...) is read as the scheme 'c:'.
+    const r = spawnSync(process.execPath, ['--import', pathToFileURL(trap).href, ...args], {
       encoding: 'utf8',
       env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, BR_TRAP_LOG: log, TZ: 'UTC' },
     });
