@@ -29,7 +29,7 @@ import { loadPriceTable, mergePriceTables, PRICES } from './prices';
 import { readHistory } from './sources/history';
 import { readStatsCache } from './sources/stats-cache';
 import { summary } from './term';
-import { isValidTimeZone, localMidnight, localParts, systemTimeZone } from './time';
+import { addDays, isValidTimeZone, localMidnight, localParts, systemTimeZone } from './time';
 import type {
   AgentAdapter,
   Event,
@@ -363,18 +363,24 @@ export interface ExtraFile {
   size: number | null;
 }
 
-const YEAR_FILES = ['history.jsonl', 'stats-cache.json'];
+const HISTORY_FILE = 'history.jsonl';
+const YEAR_FILES = [HISTORY_FILE, 'stats-cache.json'];
 
-/** The two yearly files, with stat() only: their content is never opened here. */
-async function yearFiles(claudeDir: string): Promise<ExtraFile[]> {
+/** Files outside projects/ named by name, with stat() only: their content is never opened here. */
+async function extraFiles(claudeDir: string, names: string[]): Promise<ExtraFile[]> {
   return Promise.all(
-    YEAR_FILES.map(async (name) => {
+    names.map(async (name) => {
       const path = join(claudeDir, name);
       const st = await stat(path).catch(() => null);
       return { path, size: st ? st.size : null };
     }),
   );
 }
+
+const yearFiles = (claudeDir: string) => extraFiles(claudeDir, YEAR_FILES);
+
+/** The files --month may read besides the transcripts (history.jsonl, for the deleted days). */
+const monthFiles = (claudeDir: string) => extraFiles(claudeDir, [HISTORY_FILE]);
 
 export function dryRunText(files: SourceFile[], cfg: CliConfig, extra: ExtraFile[] = []): string {
   const totalBytes = files.reduce((s, f) => s + f.size, 0);
@@ -403,7 +409,7 @@ export function dryRunText(files: SourceFile[], cfg: CliConfig, extra: ExtraFile
       'Extracted from each transcript line: type, timestamp, sessionId, message id, model, token usage,',
       ...transcriptLines,
       'From history.jsonl: timestamp, project path and sessionId of each prompt. The prompt text',
-      'is read only to drop slash commands, then discarded; pasted contents are never read.',
+      'is read only to drop slash commands, then discarded; pasted contents are ignored.',
       'From stats-cache.json: daily message, session and tool-call counts, tokens per model,',
       'per-model totals, the longest session and the date of the first session.',
       'Never read: tool output, Bash commands, thinking, cwd, git branch, credential and',
@@ -414,15 +420,27 @@ export function dryRunText(files: SourceFile[], cfg: CliConfig, extra: ExtraFile
       'Output: JSON on stdout; no image is written.',
     ].join('\n');
   }
+  const month = cfg.periodKind === 'month';
   return [
     ...listed,
     `${files.length} files, ${mb} MB, modified since ${since}.`,
     '',
     'Extracted from each line: type, timestamp, sessionId, message id, model, token usage,',
     ...transcriptLines,
-    // Worded without the file names: the test checks that no file outside projects/ is listed.
-    'Never read: tool output, Bash commands, thinking, cwd, git branch, the prompt',
-    'history file, credential and settings files, anything outside <claude-dir>/projects.',
+    ...(month
+      ? [
+          'history.jsonl is read only if the transcripts of the month start after its first day,',
+          'and only for the days before the first transcript. Only the timestamp of each prompt is',
+          'extracted; the text is read just to drop slash commands and is not kept; pasted contents',
+          'are ignored.',
+          'Never read: tool output, Bash commands, thinking, cwd, git branch, credential and',
+          'settings files, anything else outside <claude-dir>/projects.',
+        ]
+      : [
+          // Worded without the file names: the test checks that no file outside projects/ is listed.
+          'Never read: tool output, Bash commands, thinking, cwd, git branch, the prompt',
+          'history file, credential and settings files, anything outside <claude-dir>/projects.',
+        ]),
     '',
     'On the image, in the terminal and in --json: numbers, tool names, model families,',
     'file extensions and word counters.',
@@ -521,6 +539,40 @@ function withCappedNames(w: Wrapped): Wrapped {
 
 function yearOf(cfg: CliConfig): number {
   return Number(localParts(cfg.sinceMs, cfg.tz).date.slice(0, 4));
+}
+
+/**
+ * --month only: Claude Code deletes old transcripts, so the first days of the month may have none.
+ * Counts the prompts of the whole local days before the first transcript event from history.jsonl
+ * (timestamps only) and reports them apart from prompts.count, never added to it.
+ */
+async function fillDeletedDays(w: Wrapped, cfg: CliConfig): Promise<Wrapped> {
+  const first = w.period.firstEventMs;
+  if (cfg.periodKind !== 'month' || cfg.demo || first === null) return w;
+  const firstDay = localParts(first, cfg.tz).date;
+  if (firstDay <= w.period.startDay) return w;
+  // history.jsonl may not exist: that is silence, not a warning.
+  const [file] = await extraFiles(cfg.claudeDir, [HISTORY_FILE]);
+  if (!file || file.size === null) return w;
+
+  const readWarnings: string[] = [];
+  const { entries } = await readHistory(
+    cfg.claudeDir,
+    { sinceMs: cfg.sinceMs, untilMs: localMidnight(firstDay, cfg.tz) },
+    { withText: false },
+    readWarnings,
+  );
+  const warnings = [...w.warnings, ...readWarnings];
+  if (entries.length === 0) return { ...w, warnings };
+  const days = { from: w.period.startDay, to: addDays(firstDay, -1) };
+  warnings.push(
+    `${days.from} .. ${days.to}: prompts only (transcripts deleted), ${entries.length} prompts counted from ${HISTORY_FILE}.`,
+  );
+  return {
+    ...w,
+    prompts: { ...w.prompts, fromHistory: entries.length, fromHistoryDays: days },
+    warnings,
+  };
 }
 
 /**
@@ -641,13 +693,16 @@ async function run(argv: string[], io: Io): Promise<number> {
     events = demoEvents(cfg.seed, demoSince, cfg.untilMs); // reads no file at all
   } else {
     const files = await claudeCode.discover({ configDir: cfg.claudeDir, sinceMs: cfg.sinceMs });
+    const extra = cfg.periodKind === 'month' ? await monthFiles(cfg.claudeDir) : [];
     if (cfg.mode === 'listFiles') {
+      const present = extra.filter((f) => f.size !== null);
       for (const f of files) io.out(`${String(f.size).padStart(12)}  ${f.path}`);
-      io.err(`${files.length} files`);
+      for (const f of present) io.out(`${String(f.size).padStart(12)}  ${f.path}`);
+      io.err(`${files.length + present.length} files`);
       return 0;
     }
     if (cfg.mode === 'dryRun') {
-      io.out(dryRunText(files, cfg));
+      io.out(dryRunText(files, cfg, extra));
       return 0;
     }
     if (files.length === 0) {
@@ -663,8 +718,9 @@ async function run(argv: string[], io: Io): Promise<number> {
     events = await collectEvents(claudeCode, files, stats, io);
   }
 
-  const w = aggregate(events, options, stats);
+  let w = aggregate(events, options, stats);
   if (w.sessions.count === 0) throw userError(noActivityMessage(cfg, events));
+  w = await fillDeletedDays(w, cfg);
   for (const warning of w.warnings) io.err(`warning: ${warning}`);
 
   if (cfg.mode === 'json') {
