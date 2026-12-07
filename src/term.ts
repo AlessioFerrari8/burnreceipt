@@ -21,7 +21,7 @@ const ESC = '\u001b';
 const ANSI = new RegExp(`${ESC}\\[[0-9;]*m|${ESC}\\]8;;[^${ESC}]*${ESC}\\\\`, 'g');
 // Control, format (bidi overrides, zero-width) and line/paragraph separators: a name
 // containing them could move the cursor, recolor the terminal or break the box.
-const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
+export const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 const SPARK = '▁▂▃▄▅▆▇█';
 
 export function stripAnsi(s: string): string {

@@ -98,7 +98,9 @@ describe('parseCli', () => {
     expect(msg(['--year', '2026', '--all', '--json'])).toBe(
       'Use only one of --days, --month, --year, --all.',
     );
-    expect(msg(['--year', '2026'])).toBe('--year prints JSON only for now: add --json.');
+    expect(msg(['--year', '2026'])).toBe(
+      '--year prints JSON only for now: add --json or --highlights.',
+    );
     expect(msg(['--demo', '--year', '2026', '--json'])).toBe('--demo does not support --year yet.');
     expect(isUserError(errorOf(() => parseCli(['--year', '26', '--json'], ctx())))).toBe(true);
   });
@@ -180,6 +182,20 @@ describe('parseCli', () => {
     expect(parseCli(['--json'], ctx()).color).toBe(false);
   });
 
+  it('--highlights is its own mode and needs --year or --month', () => {
+    const msg = (argv: string[]) => errorOf(() => parseCli(argv, ctx())).message;
+    expect(parseCli(['--year', '2026', '--highlights'], ctx()).mode).toBe('highlights');
+    expect(parseCli(['--month', '2026-09', '--highlights'], ctx()).color).toBe(false);
+    expect(msg(['--year', '2026', '--highlights', '--json'])).toBe(
+      'Use only one of --json, --highlights, --dry-run, --list-files.',
+    );
+    expect(msg(['--highlights'])).toBe('--highlights needs --year or --month.');
+    expect(msg(['--days', '7', '--highlights'])).toBe('--highlights needs --year or --month.');
+    expect(msg(['--demo', '--year', '2026', '--highlights'])).toBe(
+      '--demo does not support --highlights yet.',
+    );
+  });
+
   it('HELP_TEXT lists every flag', () => {
     for (const flag of [
       '--days',
@@ -187,6 +203,7 @@ describe('parseCli', () => {
       '--year',
       '--all',
       '--json',
+      '--highlights',
       '--demo',
       '--seed',
       '--dry-run',

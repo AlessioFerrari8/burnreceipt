@@ -32,6 +32,11 @@ const MIN_MS = 1e12;
 // A typed slash command: "/usage", "/model x", "/plugin:skill args". A path like "/home/x" has a second slash in the first token.
 const SLASH_COMMAND = /^\/[A-Za-z][\w:-]*(\s|$)/;
 
+/** True for a typed slash command ("/usage", "/model x"); a path like "/home/x" is not one. */
+export function isSlashCommand(text: string): boolean {
+  return SLASH_COMMAND.test(text.trimStart());
+}
+
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -74,7 +79,7 @@ export async function readHistory(
         continue;
       }
       if (timestamp < range.sinceMs || timestamp >= range.untilMs) continue;
-      if (startsWithHarnessMarkup(display) || SLASH_COMMAND.test(display.trimStart())) continue;
+      if (startsWithHarnessMarkup(display) || isSlashCommand(display)) continue;
 
       const entry: HistoryEntry = {
         ts: timestamp,
