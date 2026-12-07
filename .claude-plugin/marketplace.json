@@ -1,6 +1,7 @@
 {
   "name": "burnreceipt",
   "owner": { "name": "Alessio Ferrari" },
+  "description": "Your coding-agent year, told as a video.",
   "plugins": [
     {
       "name": "burnreceipt",

@@ -1,7 +1,7 @@
 {
   "name": "burnreceipt",
-  "version": "0.1.0",
-  "description": "Your coding-agent month, itemized as a receipt. 100% offline.",
+  "version": "0.2.0",
+  "description": "Your coding-agent month as a receipt, plus the numbers for a yearly wrapped video. 100% offline.",
   "type": "module",
   "bin": {
     "burnreceipt": "dist/cli.mjs"
@@ -53,6 +53,9 @@
     "ai-agent",
     "usage",
     "receipt",
-    "offline"
+    "offline",
+    "wrapped",
+    "year-in-review",
+    "claude-code-plugin"
   ]
 }
