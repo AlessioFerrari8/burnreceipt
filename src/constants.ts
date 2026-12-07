@@ -9,7 +9,7 @@ export const APP_NAME = 'burnreceipt';
 export const APP_TAGLINE = 'your agent month, itemized';
 export const REPO_URL = 'https://github.com/AlessioFerrari8/burnreceipt';
 // Must equal package.json "version" (checked by test/constants.test.ts).
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 export const DISCLAIMER = 'Not affiliated with Anthropic.';
 
 // Claude Code deletes transcripts after cleanupPeriodDays (default 30), so a month is what most users have.
