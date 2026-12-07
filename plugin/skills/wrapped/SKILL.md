@@ -1,0 +1,126 @@
+---
+name: wrapped
+description: Turn the user's Claude Code history into a short "wrapped" video (yearly or monthly) - numbers computed offline by burnreceipt, story written by you, rendered with HyperFrames. Use when the user asks for a wrapped or a recap of their coding-agent year or month, e.g. "wrapped", "my year with Claude", "Claude Code wrapped", "wrapped 2026", "fammi il wrapped", "wrapped di novembre", /wrapped.
+---
+
+# Wrapped
+
+Make a 1080x1920 MP4 that tells the user's year (or month) with Claude Code. burnreceipt computes every number offline; you write only words; HyperFrames renders the video.
+
+Paths below written as `<skill dir>` mean the base directory of this skill, which Claude Code shows when it loads the skill. Commands are POSIX shell (on Windows the Bash tool is Git Bash). Use the pinned versions exactly as written.
+
+## 1. Pick the period
+
+- No period named: the current year, `--year <Y>`.
+- A year named ("wrapped 2025"): `--year <Y>`.
+- A month named ("wrapped di novembre"): `--month YYYY-MM`. Without a year, take the most recent occurrence that is not in the future.
+
+Below, `<period flags>` is `--year <Y>` or `--month YYYY-MM`, and `<label>` is `<Y>` or `YYYY-MM`.
+
+## 2. Pick the work folder
+
+Use `~/burnreceipt-wrapped/<label>` unless the user names another folder. Never work inside the user's repository: `stats.json` holds real project names. Create the folder and run every following step from it.
+
+## 3. Get the numbers
+
+1. Check `node --version` is 20 or newer.
+2. Run `npx -y burnreceipt@0.2.0 <period flags> --json --include-names > stats.json`.
+3. If it exits 1, show the user the message and stop:
+   - "No activity in <Y>": offer another year (the message says what the prompt history covers).
+   - A month without transcripts: offer the yearly wrapped (`--year`) instead.
+4. Read the `warning:` lines on stderr and tell the user, in one or two sentences, what the data covers and what is missing.
+
+## 4. Get the excerpt
+
+Run `npx -y burnreceipt@0.2.0 <period flags> --highlights --include-names` and read it from stdout. Never save it to disk: it holds the openers of real prompts.
+
+- It lists the top projects with their first session prompts (`openers`) and the busiest day.
+- If `projects` is empty there is no project story: set `"skip": true` on the `project` scene.
+
+## 5. Ask about project names
+
+Show the user the names in `year.projects.top` (yearly) or `projects.top` (monthly) from `stats.json`, and say they will appear in the video. Ask which ones to hide. Put those names, exactly as written in `stats.json`, in `hiddenProjects` (at most 5). Do not run the CLI again: the video turns hidden names into aliases.
+
+## 6. Write `story.json`
+
+Write it in the user's language (the language they talk to you in). Start from `<skill dir>/story.example.json`.
+
+```json
+{ "version": 1, "period": "year", "lang": "en", "hiddenProjects": [],
+  "scenes": [{ "id": "intro", "title": "Your {{year.year}} with Claude Code", "line": "..." }] }
+```
+
+- `period`: `"year"` or `"month"`, matching `stats.json`. `lang`: a BCP 47 tag such as `en` or `it`.
+- `scenes`: every scene of the period, once, in this order. Never remove a scene: set `"skip": true` when its data is missing. `intro` and `receipt` can never be skipped.
+  - Year: `intro, hours, map, project, top3, wildest, habits, models, persona, note, receipt`.
+  - Month: `intro, hours, map, project, habits, persona, receipt`.
+- Each scene: `title` (at most 40 characters, not empty) and `line` (at most 90). Each `{{…}}` counts as 10 characters.
+- Tone per scene:
+  - 🎉 flex: `intro`, `hours`, `map`, `models`.
+  - 😏 ironic: `wildest`, `habits`, `persona`.
+  - 🧾 serious: `project`, `top3`, `note`, `receipt`. `note` is one honest sentence about the period.
+
+### Numbers only through placeholders
+
+Never type a digit. Every number, year and date goes through `{{path}}`, a path from the root of `stats.json`: `{{year.activeHours}}`, `{{year.projects.top.0.name}}`, `{{period.label}}`. No spaces inside the braces. A placeholder must point at a number, a non-empty string or an estimated figure; if the value is `null` or missing, pick another key or skip the scene.
+
+Useful keys for a yearly story (`year.*` and `period.*` always exist; the rest only when there are recent transcripts):
+
+| Scene | Keys |
+|---|---|
+| intro | `year.year`, `year.activeDays`, `period.label` |
+| hours | `year.activeHours` (always an estimate: the video adds "≈", so do not write "about") |
+| map | `year.longestStreak`, `year.activeDays`, `year.busiestDay.date` |
+| project | `year.projects.top.0.name`, `.prompts`, `.activeDays`, `.firstDay`, `.lastDay` |
+| top3 | `year.projects.count`, `year.projects.top.1.name`, `year.projects.top.2.name` |
+| wildest | `year.longestSession.date`, `year.longestSession.messages`, `year.busiestDay.prompts` |
+| habits | `year.prompts`, `year.busiestDay.date`, `counters.*` (recent only) |
+| models | `year.modelTokens.0.model`, `year.modelTokens.0.tokens`, `year.cost.exactYearUsd`, `year.cost.recentUsd` (often `null`) |
+| persona | `year.persona.title`, `year.persona.reason` |
+| receipt | `year.prompts`, `year.sessions`, `year.toolCalls`, `period.label` |
+
+For a monthly story use the root keys: `activeMs`, `prompts.count`, `sessions.count`, `projects.top.0.name`, `persona.title`, `persona.reason`, `period.label`, `counters.*`.
+
+### Words
+
+- Tell what the user built from the excerpt, but never quote a prompt word for word: paraphrase the openers.
+- Never write a hidden project name, in any case. A placeholder that points at one is fine.
+
+## 7. Validate
+
+Run `node "<skill dir>/scripts/validate-story.mjs" story.json stats.json`. Fix every error it prints and run it again until it prints `ok`.
+
+## 8. Check the renderer
+
+1. `node --version` must be 22.19 or newer.
+2. Run `HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 doctor --json` and read `.ok` (it always exits 0).
+3. If a check fails, name it and tell the user how to fix it:
+   - Chrome: `npx -y hyperframes@0.10.20 browser ensure`.
+   - FFmpeg: install it with the system package manager, or set `HYPERFRAMES_FFMPEG_PATH` and `HYPERFRAMES_FFPROBE_PATH`.
+
+If the renderer cannot be fixed now, go to step 11.
+
+## 9. Build the video project
+
+Run `node "<skill dir>/scripts/build-video.mjs" story.json stats.json video`, adding `--audio <file>` only when the user gives you an audio file of their own (the video is silent by default). It prints `{"dir": "...", "durationS": N}`.
+
+## 10. Render
+
+Run `cd video && HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 render --quality delivery -o ../wrapped-<label>.mp4`. It can take minutes: use a long timeout (up to 10 minutes), or run it in the background with a log and wait for `Render complete` or `Render failed`.
+
+## 11. Fallback without Chrome or FFmpeg
+
+Still give the user something to share:
+
+- Monthly: `npx -y burnreceipt@0.2.0 --month YYYY-MM --out receipt`.
+- Yearly: `npx -y burnreceipt@0.2.0 --out receipt`, and say the receipt covers the last 30 days (`--year` makes no images).
+- In both cases, if step 9 ran, offer the HTML preview: `cd video && npx -y hyperframes@0.10.20 preview`.
+- Say exactly what to install to get the MP4 (step 8).
+
+## 12. Answer
+
+Reply with:
+
+- the full path of the MP4 (or of the PNG files);
+- two or three lines of the story;
+- a caption ready to post, ending with `npx burnreceipt`.

@@ -1,0 +1,11 @@
+{
+  "name": "burnreceipt",
+  "owner": { "name": "Alessio Ferrari" },
+  "plugins": [
+    {
+      "name": "burnreceipt",
+      "source": "./plugin",
+      "description": "Your coding-agent year, told as a video."
+    }
+  ]
+}
