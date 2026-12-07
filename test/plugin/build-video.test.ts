@@ -532,6 +532,18 @@ describe('template', () => {
     );
   });
 
+  it('keeps the whole intro digits: a clipping slot has no tight tracking inside', () => {
+    // .br-hero tracks at -0.05em: inside an overflow: hidden box that cuts each digit's right
+    // edge (seen on the rendered 2026), so the slot moves the tracking to its margin.
+    const css = read(join(TEMPLATE, 'compositions'), 'intro.html');
+    const rule = (selector: string) =>
+      new RegExp(`\\n\\s*${selector.replace('.', '\\.')} \\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    expect(rule('.intro-slot')).toMatch(/overflow: hidden;/);
+    expect(rule('.intro-slot')).toMatch(/letter-spacing: 0;/);
+    expect(rule('.intro-slot')).toMatch(/margin-right: -0\.05em;/);
+    expect(rule('#intro-hero')).not.toMatch(/overflow/);
+  });
+
   it('has no network code', () => {
     const template = walk(TEMPLATE).filter((f) => /\.(m?js|html|css)$/.test(f));
     for (const f of [SCRIPT, join(SCRIPTS, 'validate-story.mjs'), ...template]) {
