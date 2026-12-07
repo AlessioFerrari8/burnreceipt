@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeCode } from '../src/adapters/claude-code';
@@ -7,7 +16,11 @@ import { type CliContext, collectEvents, type Io, main, onStdoutError } from '..
 import { VERSION } from '../src/constants';
 import type { AgentAdapter, SourceFile, SourceStats } from '../src/types';
 import {
+  assistantLines,
   PROJECT_MAIN,
+  text,
+  toJsonl,
+  userPrompt,
   writeFixtureTree,
   writeYearSources,
   YEAR_HISTORY_FROM,
@@ -439,5 +452,128 @@ describe('main: --year', () => {
     expect(lines).toHaveLength(6);
     expect(lines.some((l) => l.endsWith('history.jsonl'))).toBe(true);
     expect(lines.some((l) => l.endsWith('stats-cache.json'))).toBe(true);
+  });
+});
+
+describe('main: --month with deleted days', () => {
+  const SEP15 = Date.parse('2026-09-15T10:00:00.000Z');
+  const PROMPTS_ONLY = '2026-09-01 .. 2026-09-14: prompts only (transcripts deleted), ';
+
+  /** One transcript session on 2026-09-15 only, and a history.jsonl reaching back to 31 Aug. */
+  function septemberRoot(
+    history: string[] | null = [
+      '2026-08-31T10:00:00.000Z',
+      '2026-09-01T10:00:00.000Z',
+      '2026-09-02T10:00:00.000Z|/model x',
+      '2026-09-03T10:00:00.000Z',
+      '2026-09-14T23:30:00.000Z',
+      '2026-09-15T09:00:00.000Z',
+    ],
+  ): string {
+    const root = tmpDir('br-claude-');
+    const file = join(root, 'projects', PROJECT_MAIN, 'sep.jsonl');
+    mkdirSync(join(root, 'projects', PROJECT_MAIN), { recursive: true });
+    const lines = [
+      userPrompt('sep', SEP15, 'hello there'),
+      ...assistantLines({
+        session: 'sep',
+        startTs: SEP15 + 1000,
+        msgId: 'msg-sep',
+        model: 'claude-opus-5-5',
+        usage: { input: 10, output: 20 },
+        blocks: [text('ok')],
+      }),
+    ];
+    writeFileSync(file, toJsonl(lines));
+    const mtime = (SEP15 + 3_600_000) / 1000;
+    utimesSync(file, mtime, mtime);
+    if (history) {
+      const rows = history.map((h) => {
+        const [iso, display = 'secret typed prompt'] = h.split('|');
+        return JSON.stringify({
+          display,
+          pastedContents: {},
+          timestamp: Date.parse(iso),
+          project: '/home/user/secret-client-acme',
+          sessionId: 'h1',
+        });
+      });
+      writeFileSync(join(root, 'history.jsonl'), `${rows.join('\n')}\n`);
+    }
+    return root;
+  }
+
+  async function json(args: string[], root: string) {
+    const t = fakeIo();
+    const code = await main([...args, '--json', '--claude-dir', root], t.io);
+    return { code, t, out: code === 0 ? JSON.parse(t.stdout()) : null };
+  }
+
+  it('counts the prompts of the days before the first transcript, from history.jsonl', async () => {
+    const { code, t, out } = await json(['--month', '2026-09'], septemberRoot());
+    expect(code).toBe(0);
+    expect(out.prompts.fromHistory).toBe(3);
+    expect(out.prompts.fromHistoryDays).toEqual({ from: '2026-09-01', to: '2026-09-14' });
+    expect(out.prompts.count).toBe(1); // transcripts only
+    expect(out.period.retentionLimited).toBe(false);
+    expect(out.warnings).toContain(`${PROMPTS_ONLY}3 prompts counted from history.jsonl.`);
+    expect(t.stderr()).toContain('prompts only (transcripts deleted)');
+  });
+
+  it('cuts the gap at the local midnight of the first transcript day', async () => {
+    const { out } = await json(['--month', '2026-09', '--tz', 'Europe/Rome'], septemberRoot());
+    // 23:30Z on the 14th is already the 15th in Rome: that day belongs to the transcripts.
+    expect(out.prompts.fromHistory).toBe(2);
+    expect(out.prompts.fromHistoryDays).toEqual({ from: '2026-09-01', to: '2026-09-14' });
+  });
+
+  it('without history.jsonl: no field, no warning, no error', async () => {
+    const { code, t, out } = await json(['--month', '2026-09'], septemberRoot(null));
+    expect(code).toBe(0);
+    expect(out.prompts).not.toHaveProperty('fromHistory');
+    expect(out.prompts).not.toHaveProperty('fromHistoryDays');
+    expect(JSON.stringify(out.warnings) + t.stderr()).not.toContain('history.jsonl');
+  });
+
+  it('with no prompt in the gap: no field and no warning', async () => {
+    const root = septemberRoot(['2026-08-31T10:00:00.000Z', '2026-09-15T09:00:00.000Z']);
+    const { out } = await json(['--month', '2026-09'], root);
+    expect(out.prompts).not.toHaveProperty('fromHistory');
+    expect(out.prompts).not.toHaveProperty('fromHistoryDays');
+    expect(out.warnings.some((w: string) => w.includes('prompts only'))).toBe(false);
+  });
+
+  it('never opens history.jsonl for the default run or a month without a gap', async () => {
+    // The fixture history.jsonl is malformed for readHistory: opening it would add a field or a warning.
+    for (const args of [[], ['--month', '2026-10']]) {
+      const { code, t, out } = await json(args, fixtureRoot());
+      expect(code).toBe(0);
+      expect(out.prompts).not.toHaveProperty('fromHistory');
+      expect(JSON.stringify(out.warnings) + t.stderr()).not.toMatch(/history/);
+    }
+  });
+
+  it('--dry-run --month lists history.jsonl and not stats-cache.json', async () => {
+    const root = fixtureRoot();
+    const t = fakeIo();
+    expect(await main(['--dry-run', '--month', '2026-09', '--claude-dir', root], t.io)).toBe(0);
+    const out = t.stdout();
+    expect(out).toContain(join(root, 'history.jsonl'));
+    expect(out).not.toContain('stats-cache.json');
+    expect(out).toContain('only for the days before the first transcript');
+    expect(out).toMatch(/Never read:/);
+    expect(out).not.toMatch(/Never read:.*history/s);
+  });
+
+  it('--list-files lists history.jsonl for --month only', async () => {
+    const root = fixtureRoot();
+    const month = fakeIo();
+    expect(await main(['--list-files', '--month', '2026-10', '--claude-dir', root], month.io)).toBe(
+      0,
+    );
+    expect(month.stdout()).toContain(join(root, 'history.jsonl'));
+    const def = fakeIo();
+    expect(await main(['--list-files', '--claude-dir', root], def.io)).toBe(0);
+    expect(def.stdout()).not.toContain('history.jsonl');
   });
 });

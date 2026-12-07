@@ -178,7 +178,15 @@ export interface Wrapped {
   activeMs: number;
   wallClockMs: number;
   sessions: { count: number; longest: SessionStats | null; medianActiveMs: number };
-  prompts: { count: number; medianChars: number; typedChars: number };
+  prompts: {
+    count: number;
+    medianChars: number;
+    typedChars: number;
+    /** Source: history.jsonl, --month only. Prompts typed on the days whose transcripts were deleted; not part of count. */
+    fromHistory?: number;
+    /** Local days covered by fromHistory, inclusive; present together with it. */
+    fromHistoryDays?: { from: string; to: string };
+  };
   tokens: {
     input: number;
     output: number;
