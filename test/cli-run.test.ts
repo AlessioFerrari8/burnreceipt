@@ -1,11 +1,17 @@
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { claudeCode } from '../src/adapters/claude-code';
 import { type CliContext, collectEvents, type Io, main, onStdoutError } from '../src/cli';
 import { VERSION } from '../src/constants';
 import type { AgentAdapter, SourceFile, SourceStats } from '../src/types';
-import { PROJECT_MAIN, writeFixtureTree } from './helpers/fixture';
+import {
+  PROJECT_MAIN,
+  writeFixtureTree,
+  writeYearSources,
+  YEAR_HISTORY_FROM,
+} from './helpers/fixture';
 import { tmpDir } from './helpers/pipeline';
 import { pngInfo } from './helpers/png';
 
@@ -329,5 +335,109 @@ describe('main: fix round 1', () => {
     const other = Object.assign(new Error('boom'), { code: 'EIO' });
     expect(() => onStdoutError(other, (code) => codes.push(code))).toThrow('boom');
     expect(codes).toEqual([0]);
+  });
+});
+
+describe('main: --year', () => {
+  function yearRoot(opts: { transcripts?: boolean; cache?: boolean } = {}): string {
+    const root = opts.transcripts === false ? tmpDir('br-claude-') : fixtureRoot();
+    writeYearSources(root, { cache: opts.cache });
+    return root;
+  }
+
+  it('--year 2026 --json prints the recent Wrapped plus the yearly aggregate', async () => {
+    const t = fakeIo();
+    expect(await main(['--year', '2026', '--json', '--claude-dir', yearRoot()], t.io)).toBe(0);
+    const out = JSON.parse(t.stdout());
+    expect(out.sessions.count).toBe(2);
+    expect(out.year.year).toBe(2026);
+    expect(out.year.activeHours.estimated).toBe(true);
+    expect(out.year.coverage.history).toEqual({ from: YEAR_HISTORY_FROM, to: '2026-10-02' });
+    expect(out.year.coverage.statsCache).toEqual({ from: '2026-08-11', to: '2026-09-30' });
+    expect(out.year.prompts).toBe(6);
+    expect(out.year.messages).toBe(215);
+    expect(out.year.longestSession).toEqual({
+      durationMs: 146_000_000,
+      messages: 90,
+      date: '2026-08-11',
+    });
+    expect(out.year.cost.recentUsd).toBe(out.cost.totalUsd);
+    expect(out.warnings.some((w: string) => w.startsWith('Prompt history starts on'))).toBe(true);
+    for (const w of out.warnings) expect(t.stderr()).toContain(`warning: ${w}`);
+    expect(t.stdout()).not.toMatch(/secret|acme/);
+  });
+
+  it('prints the minimal JSON when there are no transcripts', async () => {
+    const t = fakeIo();
+    const root = yearRoot({ transcripts: false });
+    expect(await main(['--year', '2026', '--json', '--claude-dir', root], t.io)).toBe(0);
+    const out = JSON.parse(t.stdout());
+    expect(Object.keys(out)).toEqual(['app', 'period', 'year', 'warnings']);
+    expect(out.period).toMatchObject({
+      label: '2026-01-01 .. 2026-10-11',
+      startDay: '2026-01-01',
+      endDay: '2026-10-11',
+      firstEventMs: null,
+      retentionLimited: false,
+    });
+    expect(out.year.coverage.transcripts).toBeNull();
+    expect(out.year.cost.recentUsd).toBeNull();
+  });
+
+  it('without stats-cache.json the cache figures are null and the warning is shown', async () => {
+    const t = fakeIo();
+    const root = yearRoot({ cache: false });
+    expect(await main(['--year', '2026', '--json', '--claude-dir', root], t.io)).toBe(0);
+    const out = JSON.parse(t.stdout());
+    expect(out.year.messages).toBeNull();
+    expect(out.year.sessions).toBeNull();
+    expect(out.year.toolCalls).toBeNull();
+    const warning = out.warnings.find((w: string) => w.startsWith('stats-cache.json not found'));
+    expect(warning).toBeDefined();
+    expect(t.stderr()).toContain(`warning: ${warning}`);
+  });
+
+  it('exits 1 for a year without activity and says what the history covers', async () => {
+    const t = fakeIo();
+    expect(await main(['--year', '2019', '--json', '--claude-dir', yearRoot()], t.io)).toBe(1);
+    expect(t.stderr()).toContain('No activity in 2019.');
+    expect(t.stderr()).toContain('Your prompt history covers 2025-12-30 .. 2026-10-02.');
+  });
+
+  it('--dry-run --year lists history.jsonl and stats-cache.json without opening them', async () => {
+    const root = yearRoot();
+    // A FIFO blocks any read until a writer shows up: if the dry run opened it, the test would hang.
+    const fifo = process.platform !== 'win32';
+    if (fifo) {
+      rmSync(join(root, 'stats-cache.json'));
+      execFileSync('mkfifo', [join(root, 'stats-cache.json')]);
+    }
+    const t = fakeIo();
+    expect(await main(['--dry-run', '--year', '2026', '--claude-dir', root], t.io)).toBe(0);
+    const out = t.stdout();
+    expect(out).toContain('s1.jsonl');
+    expect(out).toContain(join(root, 'history.jsonl'));
+    expect(out).toContain(join(root, 'stats-cache.json'));
+    expect(out).not.toMatch(/Never read:.*history/s);
+    expect(out).toContain('JSON');
+  });
+
+  it('--dry-run --year marks missing yearly files', async () => {
+    const t = fakeIo();
+    expect(await main(['--dry-run', '--year', '2026', '--claude-dir', fixtureRoot()], t.io)).toBe(
+      0,
+    );
+    expect(t.stdout()).toMatch(/\(not found\)\s+\S*stats-cache\.json/);
+  });
+
+  it('--list-files --year adds the two yearly files', async () => {
+    const t = fakeIo();
+    expect(await main(['--list-files', '--year', '2026', '--claude-dir', yearRoot()], t.io)).toBe(
+      0,
+    );
+    const lines = t.stdout().split('\n');
+    expect(lines).toHaveLength(6);
+    expect(lines.some((l) => l.endsWith('history.jsonl'))).toBe(true);
+    expect(lines.some((l) => l.endsWith('stats-cache.json'))).toBe(true);
   });
 });

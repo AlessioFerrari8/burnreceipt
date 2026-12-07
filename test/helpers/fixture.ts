@@ -4,7 +4,7 @@
  * Why: tests must never use real transcripts (private). Every pitfall from
  * docs/research/01-transcript-format.md §3 is reproduced here on purpose.
  */
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 export type Json = Record<string, unknown>;
@@ -358,3 +358,34 @@ export const FIXTURE_EXPECTED = {
     absolutelyRight: 1,
   },
 } as const;
+
+/** First local day (UTC) of the prompts written by writeYearSources inside 2026. */
+export const YEAR_HISTORY_FROM = '2026-03-02';
+
+/**
+ * Adds the yearly sources to a fixture root: a history.jsonl with prompts across 2026 (plus one
+ * in 2025 and a slash command, both left out of 2026) and, unless told not to, a copy of
+ * fixtures/stats-cache.v5.json. Overwrites the minimal history.jsonl of writeFixtureTree.
+ */
+export function writeYearSources(root: string, opts: { cache?: boolean } = {}): void {
+  const project = '/home/user/secret-client-acme';
+  const row = (iso: string, display = 'secret typed prompt', sessionId = 'h1') =>
+    JSON.stringify({ display, pastedContents: {}, timestamp: Date.parse(iso), project, sessionId });
+  const lines = [
+    row('2025-12-30T10:00:00.000Z', 'last year', 'h0'),
+    row('2026-03-02T09:00:00.000Z'),
+    row('2026-03-02T09:03:00.000Z'),
+    row('2026-03-03T09:00:00.000Z'),
+    row('2026-03-03T09:01:00.000Z', '/model opus'),
+    row('2026-08-11T17:05:00.000Z', 'secret typed prompt', 'h2'),
+    row('2026-10-01T10:00:00.000Z', 'secret typed prompt', 'h3'),
+    row('2026-10-02T23:30:00.000Z', 'secret typed prompt', 'h3'),
+  ];
+  write(join(root, 'history.jsonl'), `${lines.join('\n')}\n`);
+  if (opts.cache !== false) {
+    copyFileSync(
+      join(__dirname, '..', 'fixtures', 'stats-cache.v5.json'),
+      join(root, 'stats-cache.json'),
+    );
+  }
+}

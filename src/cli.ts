@@ -3,7 +3,7 @@
  * Why: parseCli() takes argv plus a context object (env, clock, home dir) and
  * returns a plain config, so every flag rule is unit-tested without spawning a process.
  */
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -26,6 +26,8 @@ import { truncate } from './format';
 import { openFile } from './open';
 import { writeOutputs } from './output';
 import { loadPriceTable, mergePriceTables, PRICES } from './prices';
+import { readHistory } from './sources/history';
+import { readStatsCache } from './sources/stats-cache';
 import { summary } from './term';
 import { isValidTimeZone, localMidnight, localParts, systemTimeZone } from './time';
 import type {
@@ -37,6 +39,7 @@ import type {
   SourceStats,
   Wrapped,
 } from './types';
+import { buildYear, recentWindowSince, yearRange } from './year';
 
 export interface CliContext {
   env: Record<string, string | undefined>;
@@ -55,7 +58,7 @@ export interface CliConfig {
   color: boolean;
   claudeDir: string;
   pricesFile: string | null;
-  periodKind: 'days' | 'month' | 'all';
+  periodKind: 'days' | 'month' | 'year' | 'all';
   sinceMs: number;
   untilMs: number;
   idleMs: number;
@@ -70,6 +73,7 @@ export const DEFAULT_SEED = 42;
 const OPTIONS = {
   days: { type: 'string' },
   month: { type: 'string' },
+  year: { type: 'string' },
   all: { type: 'boolean' },
   json: { type: 'boolean' },
   demo: { type: 'boolean' },
@@ -98,6 +102,7 @@ Usage: npx ${APP_NAME} [options]
 Period (default: last ${DEFAULT_DAYS} days)
   --days <n>           last n days
   --month <YYYY-MM>    a calendar month in your time zone
+  --year <YYYY>        a calendar year: history + /stats cache, hours estimated
   --all                everything still on disk (Claude Code keeps ~30 days by default)
 
 Output
@@ -185,14 +190,21 @@ export function parseCli(argv: string[], ctx: CliContext): CliConfig {
   if (v.help || v.version)
     return { ...parseCli([], ctx), mode: v.help ? 'help' : 'version', color: false };
 
-  if ([v.days !== undefined, v.month !== undefined, v.all === true].filter(Boolean).length > 1) {
-    throw userError('Use only one of --days, --month, --all.');
+  const periodFlags = [v.days, v.month, v.year].filter((x) => x !== undefined).length;
+  if (periodFlags + (v.all === true ? 1 : 0) > 1) {
+    throw userError('Use only one of --days, --month, --year, --all.');
   }
   if ([v.json, v['dry-run'], v['list-files']].filter(Boolean).length > 1) {
     throw userError('Use only one of --json, --dry-run, --list-files.');
   }
   if (v.demo && (v['dry-run'] || v['list-files'])) {
     throw userError('--demo reads no files, so --dry-run and --list-files do not apply.');
+  }
+  if (v.year !== undefined) {
+    if (v.demo) throw userError('--demo does not support --year yet.');
+    // No yearly images yet: the video is made by the skill from the JSON.
+    if (!v.json && !v['dry-run'] && !v['list-files'])
+      throw userError('--year prints JSON only for now: add --json.');
   }
 
   const tz = v.tz ?? ctx.systemTz;
@@ -222,6 +234,12 @@ export function parseCli(argv: string[], ctx: CliContext): CliConfig {
     // show future days and the current streak could never reach "today".
     if (sinceMs < ctx.nowMs) untilMs = Math.min(untilMs, ctx.nowMs);
     periodKind = 'month';
+  } else if (v.year !== undefined) {
+    if (!/^\d{4}$/.test(v.year)) throw userError(`--year must look like 2026, got "${v.year}"`);
+    const year = Number(v.year);
+    if (year < 1970) throw userError(`--year must be 1970 or later, got "${v.year}"`);
+    ({ sinceMs, untilMs } = yearRange(year, tz, ctx.nowMs));
+    periodKind = 'year';
   } else if (v.all) {
     sinceMs = 0;
     untilMs = ctx.nowMs;
@@ -339,26 +357,76 @@ export async function collectEvents(
   return events;
 }
 
-export function dryRunText(files: SourceFile[], cfg: CliConfig): string {
+/** A file outside projects/ read by --year; size null when it does not exist. */
+export interface ExtraFile {
+  path: string;
+  size: number | null;
+}
+
+const YEAR_FILES = ['history.jsonl', 'stats-cache.json'];
+
+/** The two yearly files, with stat() only: their content is never opened here. */
+async function yearFiles(claudeDir: string): Promise<ExtraFile[]> {
+  return Promise.all(
+    YEAR_FILES.map(async (name) => {
+      const path = join(claudeDir, name);
+      const st = await stat(path).catch(() => null);
+      return { path, size: st ? st.size : null };
+    }),
+  );
+}
+
+export function dryRunText(files: SourceFile[], cfg: CliConfig, extra: ExtraFile[] = []): string {
   const totalBytes = files.reduce((s, f) => s + f.size, 0);
-  return [
-    'Dry run: no file was opened. These files WOULD be read (size in bytes):',
-    ...files.map((f) => `${String(f.size).padStart(12)}  ${f.path}`),
-    `${files.length} files, ${(totalBytes / 1_048_576).toFixed(1)} MB, modified since ${localParts(cfg.sinceMs, cfg.tz).date}.`,
-    '',
-    'Extracted from each line: type, timestamp, sessionId, message id, model, token usage,',
+  const since = localParts(cfg.sinceMs, cfg.tz).date;
+  const mb = (totalBytes / 1_048_576).toFixed(1);
+  const transcriptLines = [
     'tool names, file extension and line counts of edits, is_error, isSidechain/isMeta flags.',
     'Prompt and reply text: read in memory only to measure length and count the fixed',
     'words in src/vocab.ts, then discarded.',
+  ];
+  const names = cfg.includeNames
+    ? 'Project and MCP server names: SHOWN (--include-names).'
+    : 'Project and MCP server names: hidden (add --include-names to show them).';
+  const listed = [
+    'Dry run: no file was opened. These files WOULD be read (size in bytes):',
+    ...files.map((f) => `${String(f.size).padStart(12)}  ${f.path}`),
+    ...extra.map(
+      (f) => `${(f.size === null ? '(not found)' : String(f.size)).padStart(12)}  ${f.path}`,
+    ),
+  ];
+  if (cfg.periodKind === 'year') {
+    return [
+      ...listed,
+      `${files.length} transcript files, ${mb} MB, modified since ${since}; plus history.jsonl and stats-cache.json.`,
+      '',
+      'Extracted from each transcript line: type, timestamp, sessionId, message id, model, token usage,',
+      ...transcriptLines,
+      'From history.jsonl: timestamp, project path and sessionId of each prompt. The prompt text',
+      'is read only to drop slash commands, then discarded; pasted contents are never read.',
+      'From stats-cache.json: daily message, session and tool-call counts, tokens per model,',
+      'per-model totals, the longest session and the date of the first session.',
+      'Never read: tool output, Bash commands, thinking, cwd, git branch, credential and',
+      'settings files, anything else outside <claude-dir>/projects.',
+      '',
+      'In --json: numbers, tool names, model ids and families, file extensions and word counters.',
+      names,
+      'Output: JSON on stdout; no image is written.',
+    ].join('\n');
+  }
+  return [
+    ...listed,
+    `${files.length} files, ${mb} MB, modified since ${since}.`,
+    '',
+    'Extracted from each line: type, timestamp, sessionId, message id, model, token usage,',
+    ...transcriptLines,
     // Worded without the file names: the test checks that no file outside projects/ is listed.
     'Never read: tool output, Bash commands, thinking, cwd, git branch, the prompt',
     'history file, credential and settings files, anything outside <claude-dir>/projects.',
     '',
     'On the image, in the terminal and in --json: numbers, tool names, model families,',
     'file extensions and word counters.',
-    cfg.includeNames
-      ? 'Project and MCP server names: SHOWN (--include-names).'
-      : 'Project and MCP server names: hidden (add --include-names to show them).',
+    names,
     `Images would be written to: ${cfg.outDir}`,
   ].join('\n');
 }
@@ -433,7 +501,7 @@ export function ignoredFlagNotes(argv: string[], cfg: CliConfig): string[] {
 // both in --json so no unbounded string reaches the output. 64 matches the adapter's tool-name cap.
 const MAX_JSON_NAME_CHARS = 64;
 
-function jsonWithCappedNames(w: Wrapped): string {
+function withCappedNames(w: Wrapped): Wrapped {
   const cap = (name: string) => truncate(name, MAX_JSON_NAME_CHARS);
   const longest = w.sessions.longest;
   const capped: Wrapped = {
@@ -448,7 +516,96 @@ function jsonWithCappedNames(w: Wrapped): string {
       mcp: { ...w.tools.mcp, ...(w.tools.mcp.names ? { names: w.tools.mcp.names.map(cap) } : {}) },
     },
   };
-  return JSON.stringify(capped, null, 2);
+  return capped;
+}
+
+function yearOf(cfg: CliConfig): number {
+  return Number(localParts(cfg.sinceMs, cfg.tz).date.slice(0, 4));
+}
+
+/**
+ * --year: history and the stats cache for the whole year, plus the transcripts of its last
+ * DEFAULT_DAYS days for exact hours and cost. Prints JSON only (the video is made from it).
+ */
+async function runYear(cfg: CliConfig, options: Options, io: Io): Promise<number> {
+  const year = yearOf(cfg);
+  const recentSince = recentWindowSince(cfg.sinceMs, cfg.untilMs);
+  // stat() only, before any read: --dry-run and --list-files must open nothing.
+  const files = await claudeCode.discover({ configDir: cfg.claudeDir, sinceMs: recentSince });
+  if (cfg.mode === 'listFiles') {
+    const extra = (await yearFiles(cfg.claudeDir)).filter((f) => f.size !== null);
+    for (const f of files) io.out(`${String(f.size).padStart(12)}  ${f.path}`);
+    for (const f of extra) io.out(`${String(f.size).padStart(12)}  ${f.path}`);
+    io.err(`${files.length + extra.length} files`);
+    return 0;
+  }
+  if (cfg.mode === 'dryRun') {
+    io.out(dryRunText(files, cfg, await yearFiles(cfg.claudeDir)));
+    return 0;
+  }
+
+  const warnings: string[] = [];
+  const cache = await readStatsCache(cfg.claudeDir, warnings);
+  const { entries: history } = await readHistory(
+    cfg.claudeDir,
+    { sinceMs: 0, untilMs: Number.MAX_SAFE_INTEGER },
+    { withText: false },
+    warnings,
+  );
+
+  // Zero transcripts is fine here: history and the cache still make a year.
+  let recent: Wrapped | null = null;
+  if (files.length > 0) {
+    const stats: SourceStats = { files: 0, lines: 0, skippedLines: 0, bytes: 0 };
+    const events = await collectEvents(claudeCode, files, stats, io);
+    const w = aggregate(events, { ...options, sinceMs: recentSince }, stats);
+    if (w.sessions.count > 0) recent = w;
+  }
+
+  const yearWarnings: string[] = [];
+  const stats = buildYear({
+    year,
+    tz: cfg.tz,
+    idleMs: cfg.idleMs,
+    includeNames: cfg.includeNames,
+    nowMs: io.ctx.nowMs,
+    history,
+    cache,
+    recent,
+    prices: options.prices,
+    warnings: yearWarnings,
+  });
+  if (stats.prompts === 0 && !((stats.messages ?? 0) > 0) && recent === null) {
+    const lines = [`No activity in ${year}.`];
+    if (history.length > 0) {
+      const from = localParts(history[0].ts, cfg.tz).date;
+      const to = localParts(history[history.length - 1].ts, cfg.tz).date;
+      lines.push(`Your prompt history covers ${from} .. ${to}.`);
+    }
+    throw userError(lines.join('\n'));
+  }
+
+  const allWarnings = [...warnings, ...yearWarnings, ...(recent?.warnings ?? [])];
+  for (const warning of allWarnings) io.err(`warning: ${warning}`);
+  const endDay = localParts(cfg.untilMs - 1, cfg.tz).date;
+  const out = recent
+    ? { ...withCappedNames(recent), year: stats, warnings: allWarnings }
+    : {
+        app: { name: APP_NAME, version: VERSION, demo: false },
+        period: {
+          sinceMs: cfg.sinceMs,
+          untilMs: cfg.untilMs,
+          label: `${year}-01-01 .. ${endDay}`,
+          startDay: `${year}-01-01`,
+          endDay,
+          firstEventMs: null,
+          retentionLimited: false,
+        } satisfies Wrapped['period'],
+        year: stats,
+        warnings: allWarnings,
+      };
+  io.out(JSON.stringify(out, null, 2));
+  return 0;
 }
 
 async function run(argv: string[], io: Io): Promise<number> {
@@ -474,6 +631,8 @@ async function run(argv: string[], io: Io): Promise<number> {
     prices: await loadPrices(cfg.pricesFile),
     demo: cfg.demo,
   };
+  if (cfg.periodKind === 'year') return runYear(cfg, options, io);
+
   const stats: SourceStats = { files: 0, lines: 0, skippedLines: 0, bytes: 0 };
   let events: Event[];
   if (cfg.demo) {
@@ -509,7 +668,7 @@ async function run(argv: string[], io: Io): Promise<number> {
   for (const warning of w.warnings) io.err(`warning: ${warning}`);
 
   if (cfg.mode === 'json') {
-    io.out(jsonWithCappedNames(w));
+    io.out(JSON.stringify(withCappedNames(w), null, 2));
     return 0;
   }
 
