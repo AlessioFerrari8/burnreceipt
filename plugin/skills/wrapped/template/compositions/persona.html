@@ -1,0 +1,95 @@
+<template>
+  <style>
+    /*%%FONT_FACES%%*/
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #persona-title {
+      color: var(--accent-from);
+      font-size: 56px;
+      margin-bottom: 56px;
+    }
+    #persona-card {
+      width: 700px;
+      padding: 80px 60px 88px;
+      background: var(--paper);
+      color: var(--ink);
+      transform-origin: 50% 100%;
+    }
+    #persona-name {
+      width: 580px;
+      font-size: 128px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 0.95;
+      color: var(--ink);
+    }
+    #persona-rule {
+      margin: 48px 0 40px;
+      border-top: 4px dashed var(--ink-muted);
+    }
+    #persona-line {
+      color: var(--ink);
+    }
+  </style>
+  <div id="root" data-composition-id="persona" data-width="1080" data-height="1920" data-register="%%REGISTER%%">
+    <div id="persona-under" class="br-under" data-layout-ignore></div>
+    <div id="persona-feed" class="br-feed">
+      <div id="persona-sheet" class="br-sheet">
+        <div class="br-stage">
+          <div id="persona-title" class="br-title">%%TITLE%%</div>
+          <div id="persona-card">
+            <div id="persona-name" class="br-hero"></div>
+            <div id="persona-rule"></div>
+            <div id="persona-line" class="br-line">%%LINE%%</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="persona-data">%%DATA%%</script>
+  </div>
+  <script>
+    (() => {
+      /*%%RUNTIME%%*/
+      const data = BR.read("persona-data");
+      const tl = gsap.timeline({ paused: true });
+      BR.build("persona", () => {
+        const t0 = BR.feed(tl, "persona", data);
+        const title = BR.byId("persona-title");
+        const card = BR.byId("persona-card");
+        const name = BR.text("persona-name", data.persona || title.textContent);
+        const line = BR.byId("persona-line");
+        // The title is usually {{persona.title}}: then the card says it once.
+        if (data.titleIsPersona) title.style.display = "none";
+        else BR.fitText(title, 56, 40, 2);
+        BR.fitName(name, 128, 96, 60, 3);
+        BR.fitText(line, 34, 26, 4);
+        BR.tear(card, 16, true, true);
+
+        tl.fromTo(
+          title,
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out" },
+          t0,
+        );
+        tl.fromTo(
+          card,
+          { y: 1300, rotation: 14 },
+          { y: 0, rotation: -3, duration: 0.7, ease: "back.out(1.2)" },
+          t0 + 0.1,
+        );
+        tl.fromTo(
+          line,
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
+          t0 + 0.8,
+        );
+        BR.leave(tl, [title, card], data);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["persona"] = tl;
+      });
+    })();
+  </script>
+</template>

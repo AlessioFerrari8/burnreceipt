@@ -1,0 +1,172 @@
+<template>
+  <style>
+    /*%%FONT_FACES%%*/
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #models-title {
+      color: var(--ink);
+    }
+    #models-line {
+      margin-top: 24px;
+      color: var(--ink);
+    }
+    #models-list {
+      width: 660px;
+      margin-top: 72px;
+      display: flex;
+      flex-direction: column;
+      gap: 40px;
+    }
+    .models-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 24px;
+    }
+    .models-name {
+      min-width: 0;
+      font-family: var(--mono);
+      font-size: 32px;
+      line-height: 1.3;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .models-value {
+      flex: none;
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 84px;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      color: var(--ink);
+    }
+    .models-bar {
+      margin-top: 10px;
+      height: 18px;
+      border-radius: 3px;
+      background: var(--ink);
+      transform-origin: 0 50%;
+    }
+    .models-item + .models-item .models-value {
+      font-size: 56px;
+    }
+    .models-item + .models-item .models-bar {
+      opacity: 0.45;
+    }
+    #models-price {
+      display: inline-block;
+      margin-top: 80px;
+      padding: 40px 44px 44px;
+      background: var(--paper);
+      color: var(--ink);
+    }
+    #models-price-value {
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 96px;
+      line-height: 1;
+      letter-spacing: -0.04em;
+    }
+    #models-price-note {
+      margin-top: 14px;
+      font-family: var(--mono);
+      font-size: 28px;
+      line-height: 1.35;
+    }
+    #models-price-range {
+      font-family: var(--mono);
+      font-size: 24px;
+      line-height: 1.35;
+      color: var(--ink-muted);
+    }
+  </style>
+  <div id="root" data-composition-id="models" data-width="1080" data-height="1920" data-register="%%REGISTER%%">
+    <div id="models-under" class="br-under" data-layout-ignore></div>
+    <div id="models-feed" class="br-feed">
+      <div id="models-sheet" class="br-sheet">
+        <div class="br-stage">
+          <div id="models-title" class="br-title">%%TITLE%%</div>
+          <div id="models-line" class="br-line">%%LINE%%</div>
+          <div id="models-list"></div>
+          <div id="models-price">
+            <div id="models-price-value"></div>
+            <div id="models-price-note"></div>
+            <div id="models-price-range"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="models-data">%%DATA%%</script>
+  </div>
+  <script>
+    (() => {
+      /*%%RUNTIME%%*/
+      const data = BR.read("models-data");
+      const tl = gsap.timeline({ paused: true });
+      BR.build("models", () => {
+        const t0 = BR.feed(tl, "models", data);
+        const title = BR.byId("models-title");
+        const line = BR.byId("models-line");
+        const list = BR.byId("models-list");
+        const price = BR.byId("models-price");
+        BR.fitText(title, 76, 52, 2);
+        BR.fitText(line, 34, 26, 3);
+        const items = data.rows.map((r) => {
+          const item = document.createElement("div");
+          item.className = "models-item";
+          const head = document.createElement("div");
+          head.className = "models-head";
+          const name = document.createElement("span");
+          name.className = "models-name";
+          name.textContent = r.name;
+          const value = document.createElement("span");
+          value.className = "models-value";
+          value.textContent = r.value;
+          head.append(name, value);
+          const bar = document.createElement("div");
+          bar.className = "models-bar";
+          bar.style.width = Math.max(1, r.share * 100) + "%";
+          item.append(head, bar);
+          list.append(item);
+          return { head, bar };
+        });
+        if (data.price) {
+          BR.text("models-price-value", data.price.value);
+          BR.text("models-price-note", data.price.note);
+          BR.text("models-price-range", data.price.range);
+          BR.tear(price, 12, true, true);
+        } else {
+          price.style.display = "none";
+        }
+
+        tl.fromTo(
+          [title, line],
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out", stagger: 0.15 },
+          t0,
+        );
+        items.forEach(({ head, bar }, i) => {
+          const at = t0 + 0.4 + i * 0.18;
+          tl.fromTo(head, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, at);
+          tl.fromTo(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: "expo.out" }, at + 0.05);
+        });
+        if (data.price) {
+          tl.fromTo(
+            price,
+            { opacity: 0, rotation: 6, y: 80 },
+            { opacity: 1, rotation: -2, y: 0, duration: 0.5, ease: "back.out(1.4)" },
+            t0 + 0.6 + items.length * 0.18,
+          );
+        }
+        BR.leave(tl, [title, line, list, price], data);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["models"] = tl;
+      });
+    })();
+  </script>
+</template>

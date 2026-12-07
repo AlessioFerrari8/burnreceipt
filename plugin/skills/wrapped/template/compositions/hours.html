@@ -1,0 +1,125 @@
+<template>
+  <style>
+    /*%%FONT_FACES%%*/
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #hours-title {
+      color: var(--ink);
+    }
+    #hours-figure {
+      position: relative;
+      margin-top: 72px;
+    }
+    #hours-count {
+      color: var(--ink);
+      font-size: 300px;
+      width: 760px;
+    }
+    #hours-stamp {
+      position: absolute;
+      right: 0;
+      bottom: -96px;
+      padding: 6px 22px 10px;
+      border: 6px solid var(--stamp);
+      border-radius: 14px;
+      color: var(--stamp);
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 46px;
+      line-height: 1.1;
+      transform-origin: 50% 50%;
+    }
+    #hours-line {
+      margin-top: 150px;
+      color: var(--ink);
+    }
+  </style>
+  <div id="root" data-composition-id="hours" data-width="1080" data-height="1920" data-register="%%REGISTER%%">
+    <div id="hours-under" class="br-under" data-layout-ignore></div>
+    <div id="hours-feed" class="br-feed">
+      <div id="hours-sheet" class="br-sheet">
+        <div class="br-stage">
+          <div id="hours-title" class="br-title">%%TITLE%%</div>
+          <div id="hours-figure">
+            <div id="hours-count" class="br-hero"></div>
+            <div id="hours-stamp" data-layout-allow-overlap></div>
+          </div>
+          <div id="hours-line" class="br-line">%%LINE%%</div>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="hours-data">%%DATA%%</script>
+  </div>
+  <script>
+    (() => {
+      /*%%RUNTIME%%*/
+      const data = BR.read("hours-data");
+      const tl = gsap.timeline({ paused: true });
+      BR.build("hours", () => {
+        const t0 = BR.feed(tl, "hours", data);
+        const title = BR.byId("hours-title");
+        const line = BR.byId("hours-line");
+        const count = BR.byId("hours-count");
+        const stamp = BR.text("hours-stamp", data.stamp);
+        BR.fitText(title, 76, 52, 2);
+        BR.fitText(line, 34, 26, 3);
+        const c = data.count;
+        const countFor = data.duration >= 4 ? 1.5 : 1.1;
+        if (c) {
+          // Size for the final string, the widest frame of the count.
+          count.textContent = c.final;
+          BR.fitText(count, 300, 120, 1);
+          const { state, paint } = BR.counter(count, c);
+          tl.fromTo(
+            state,
+            { v: 0 },
+            {
+              v: c.to,
+              duration: countFor,
+              ease: "power2.out",
+              onUpdate() {
+                paint(this.progress() === 1);
+              },
+            },
+            t0 + 0.2,
+          );
+        }
+        tl.fromTo(
+          title,
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out" },
+          t0,
+        );
+        if (data.stamp) {
+          const at = t0 + 0.25 + countFor;
+          tl.fromTo(
+            stamp,
+            { opacity: 0, scale: 2.2, rotation: -2 },
+            { opacity: 0.94, scale: 1, rotation: -9, duration: 0.16, ease: "power2.in" },
+            at,
+          );
+          tl.fromTo(
+            count,
+            { y: 0 },
+            { y: 8, duration: 0.06, ease: "power1.out", yoyo: true, repeat: 1 },
+            at + 0.16,
+          );
+        } else {
+          stamp.style.display = "none";
+        }
+        tl.fromTo(
+          line,
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
+          t0 + 0.4,
+        );
+        BR.leave(tl, [title, count, stamp, line], data);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["hours"] = tl;
+      });
+    })();
+  </script>
+</template>

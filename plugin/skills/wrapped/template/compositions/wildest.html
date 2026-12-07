@@ -1,0 +1,125 @@
+<template>
+  <style>
+    /*%%FONT_FACES%%*/
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #wildest-title {
+      color: var(--paper);
+    }
+    .wildest-exhibit {
+      margin-top: 64px;
+    }
+    .wildest-hero {
+      width: 760px;
+      font-size: 200px;
+    }
+    #wildest-session .wildest-hero {
+      color: var(--accent-from);
+    }
+    #wildest-day .wildest-hero {
+      color: var(--accent-to);
+      font-size: 150px;
+    }
+    .wildest-sub {
+      margin-top: 18px;
+      font-size: 34px;
+      line-height: 1.4;
+      color: var(--muted-on-dark);
+    }
+    #wildest-cut {
+      margin-top: 64px;
+      border-top: 4px dashed rgba(244, 241, 232, 0.35);
+    }
+    #wildest-line {
+      margin-top: 64px;
+      color: var(--paper);
+    }
+  </style>
+  <div id="root" data-composition-id="wildest" data-width="1080" data-height="1920" data-register="%%REGISTER%%">
+    <div id="wildest-under" class="br-under" data-layout-ignore></div>
+    <div id="wildest-feed" class="br-feed">
+      <div id="wildest-sheet" class="br-sheet">
+        <div class="br-stage">
+          <div id="wildest-title" class="br-title">%%TITLE%%</div>
+          <div id="wildest-session" class="wildest-exhibit">
+            <div id="wildest-session-hero" class="br-hero wildest-hero"></div>
+            <div id="wildest-session-sub" class="br-mono wildest-sub"></div>
+          </div>
+          <div id="wildest-cut"></div>
+          <div id="wildest-day" class="wildest-exhibit">
+            <div id="wildest-day-hero" class="br-hero wildest-hero"></div>
+            <div id="wildest-day-sub" class="br-mono wildest-sub"></div>
+          </div>
+          <div id="wildest-line" class="br-line">%%LINE%%</div>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="wildest-data">%%DATA%%</script>
+  </div>
+  <script>
+    (() => {
+      /*%%RUNTIME%%*/
+      const data = BR.read("wildest-data");
+      const tl = gsap.timeline({ paused: true });
+      BR.build("wildest", () => {
+        const t0 = BR.feed(tl, "wildest", data);
+        const title = BR.byId("wildest-title");
+        const line = BR.byId("wildest-line");
+        const cut = BR.byId("wildest-cut");
+        BR.fitText(title, 76, 52, 2);
+        BR.fitText(line, 34, 26, 3);
+        const exhibits = [];
+        const show = (key, hero, sub, max) => {
+          const box = BR.byId("wildest-" + key);
+          if (!hero) {
+            box.style.display = "none";
+            return;
+          }
+          const h = BR.text("wildest-" + key + "-hero", hero);
+          BR.text("wildest-" + key + "-sub", sub);
+          BR.fitText(h, max, 80, 1);
+          exhibits.push(box);
+        };
+        const s = data.session;
+        const d = data.day;
+        show("session", s && s.hero, s && s.date, 200);
+        show("day", d && d.hero, d && d.value ? d.value + "\u00a0" + d.unit : "", 150);
+        if (exhibits.length < 2) cut.style.display = "none";
+
+        tl.fromTo(
+          title,
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out" },
+          t0,
+        );
+        exhibits.forEach((box, i) => {
+          const at = t0 + 0.3 + i * 0.55;
+          tl.fromTo(
+            box,
+            { opacity: 0, scale: 1.25, filter: "blur(10px)", transformOrigin: "0% 50%" },
+            { opacity: 1, scale: 1, filter: "blur(0px)", duration: 0.32, ease: "expo.out" },
+            at,
+          );
+        });
+        tl.fromTo(
+          cut,
+          { scaleX: 0, transformOrigin: "0% 50%" },
+          { scaleX: 1, duration: 0.5, ease: "power2.inOut" },
+          t0 + 0.6,
+        );
+        tl.fromTo(
+          line,
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
+          t0 + 0.3 + exhibits.length * 0.45,
+        );
+        BR.leave(tl, [title, cut, ...exhibits, line], data);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["wildest"] = tl;
+      });
+    })();
+  </script>
+</template>

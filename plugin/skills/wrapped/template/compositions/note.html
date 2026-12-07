@@ -1,0 +1,73 @@
+<template>
+  <style>
+    /*%%FONT_FACES%%*/
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #note-title {
+      font-family: var(--mono);
+      font-size: 34px;
+      line-height: 1.4;
+      color: var(--ink-muted);
+      letter-spacing: 0;
+    }
+    #note-rule {
+      width: 96px;
+      margin: 40px 0 48px;
+      border-top: 6px solid var(--stamp);
+      transform-origin: 0 50%;
+    }
+    #note-line {
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 92px;
+      line-height: 1.04;
+      letter-spacing: -0.035em;
+      color: var(--ink);
+    }
+  </style>
+  <div id="root" data-composition-id="note" data-width="1080" data-height="1920" data-register="%%REGISTER%%">
+    <div id="note-under" class="br-under" data-layout-ignore></div>
+    <div id="note-feed" class="br-feed">
+      <div id="note-sheet" class="br-sheet">
+        <div class="br-stage">
+          <div id="note-title" class="br-title">%%TITLE%%</div>
+          <div id="note-rule"></div>
+          <div id="note-line" class="br-line">%%LINE%%</div>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="note-data">%%DATA%%</script>
+  </div>
+  <script>
+    (() => {
+      /*%%RUNTIME%%*/
+      const data = BR.read("note-data");
+      const tl = gsap.timeline({ paused: true });
+      BR.build("note", () => {
+        const t0 = BR.feed(tl, "note", data);
+        const title = BR.byId("note-title");
+        const rule = BR.byId("note-rule");
+        const line = BR.byId("note-line");
+        BR.fitText(title, 34, 26, 2);
+        BR.fitText(line, 92, 52, 6);
+        const words = BR.words(line);
+        tl.fromTo(title, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, t0);
+        tl.fromTo(rule, { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "expo.out" }, t0 + 0.1);
+        // Word by word from pale grey to ink, at reading pace.
+        const step = Math.min(0.09, 1.6 / Math.max(1, words.length));
+        tl.fromTo(
+          words,
+          { color: "rgba(23,22,26,0.14)" },
+          { color: "rgba(23,22,26,1)", duration: 0.2, ease: "power1.out", stagger: step },
+          t0 + 0.3,
+        );
+        BR.leave(tl, [title, rule, line], data);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["note"] = tl;
+      });
+    })();
+  </script>
+</template>

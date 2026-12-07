@@ -1,0 +1,141 @@
+/*
+ * What: colour tokens, fonts and the type shared by every scene of the wrapped video.
+ * Why: one place for the identity of burnreceipt v0.1 (src/render/theme.ts), copied because the
+ * plugin cannot import src/. Scene roots are styled inline in each scene, as HyperFrames wants.
+ */
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400;
+  font-style: normal;
+  font-display: block;
+  src: url("assets/fonts/JetBrainsMono-400.woff") format("woff");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+  src: url("assets/fonts/JetBrainsMono-700.woff") format("woff");
+}
+@font-face {
+  font-family: "Space Grotesk";
+  font-weight: 700;
+  font-style: normal;
+  font-display: block;
+  src: url("assets/fonts/SpaceGrotesk-700.woff") format("woff");
+}
+
+/* Emoji in project names come from the system's colour emoji font, when there is one. */
+@font-face {
+  font-family: "Noto Color Emoji";
+  src: local("Noto Color Emoji");
+}
+@font-face {
+  font-family: "Apple Color Emoji";
+  src: local("Apple Color Emoji");
+}
+@font-face {
+  font-family: "Segoe UI Emoji";
+  src: local("Segoe UI Emoji");
+}
+
+:root {
+  --bg-top: #0d0b1a;
+  --bg-bottom: #2e1054;
+  --accent-from: #f0abfc;
+  --accent-to: #67e8f9;
+  --stamp: #e11d48;
+  --paper: #f4f1e8;
+  --ink: #17161a;
+  --ink-muted: #6b6872;
+  --text-on-dark: #ffffff;
+  --muted-on-dark: #a1a1c4;
+  --glass: rgba(255, 255, 255, 0.07);
+  --glass-border: rgba(255, 255, 255, 0.12);
+  --heat-0: rgba(255, 255, 255, 0.06);
+  --heat-1: #4c1d95;
+  --heat-2: #7c3aed;
+  --heat-3: #a78bfa;
+  --heat-4: #67e8f9;
+  --emoji: "Noto Color Emoji", "Apple Color Emoji", "Segoe UI Emoji";
+  --display: "Space Grotesk", var(--emoji), sans-serif;
+  --mono: "JetBrains Mono", var(--emoji), monospace;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 1080px;
+  height: 1920px;
+  overflow: hidden;
+  background: var(--bg-top);
+}
+
+/* The previous scene's colour, under the new sheet while it feeds in. */
+.br-under {
+  position: absolute;
+  inset: 0;
+}
+
+/* Each scene is a sheet fed up from the bottom with a torn, zig-zag top edge (20 px teeth). */
+.br-feed {
+  position: absolute;
+  inset: 0;
+  filter: drop-shadow(0 -8px 14px rgba(0, 0, 0, 0.28));
+}
+
+.br-sheet {
+  position: absolute;
+  left: 0;
+  top: -16px;
+  width: 1080px;
+  height: 1936px;
+}
+
+/* Text column inside the social safe area (x 120-888, y 288-1248 on 1080x1920). */
+.br-stage {
+  position: absolute;
+  left: 120px;
+  top: 340px;
+  width: 760px;
+}
+
+.br-title {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 76px;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.br-line {
+  font-family: var(--mono);
+  font-weight: 400;
+  font-size: 34px;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+
+.br-hero {
+  font-family: var(--display);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.br-mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.br-word {
+  display: inline-block;
+}

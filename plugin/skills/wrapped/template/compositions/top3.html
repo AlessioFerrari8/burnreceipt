@@ -1,0 +1,135 @@
+<template>
+  <style>
+    /*%%FONT_FACES%%*/
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #top3-title {
+      color: var(--ink);
+    }
+    #top3-line {
+      margin-top: 24px;
+      color: var(--ink-muted);
+    }
+    #top3-list {
+      width: 660px;
+      margin-top: 88px;
+      display: flex;
+      flex-direction: column;
+      gap: 56px;
+    }
+    .top3-head {
+      display: flex;
+      align-items: baseline;
+      gap: 20px;
+    }
+    .top3-rank {
+      flex: none;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 34px;
+      color: var(--ink-muted);
+    }
+    .top3-name {
+      flex: 1;
+      min-width: 0;
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 60px;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .top3-value {
+      flex: none;
+      font-family: var(--mono);
+      font-size: 32px;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    .top3-bar {
+      margin-top: 14px;
+      height: 30px;
+      border-radius: 4px;
+      background: var(--ink-muted);
+      transform-origin: 0 50%;
+    }
+    .top3-item:first-child .top3-bar {
+      background: var(--ink);
+    }
+    .top3-item:first-child .top3-rank {
+      color: var(--stamp);
+    }
+  </style>
+  <div id="root" data-composition-id="top3" data-width="1080" data-height="1920" data-register="%%REGISTER%%">
+    <div id="top3-under" class="br-under" data-layout-ignore></div>
+    <div id="top3-feed" class="br-feed">
+      <div id="top3-sheet" class="br-sheet">
+        <div class="br-stage">
+          <div id="top3-title" class="br-title">%%TITLE%%</div>
+          <div id="top3-line" class="br-line">%%LINE%%</div>
+          <div id="top3-list"></div>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="top3-data">%%DATA%%</script>
+  </div>
+  <script>
+    (() => {
+      /*%%RUNTIME%%*/
+      const data = BR.read("top3-data");
+      const tl = gsap.timeline({ paused: true });
+      BR.build("top3", () => {
+        const t0 = BR.feed(tl, "top3", data);
+        const title = BR.byId("top3-title");
+        const line = BR.byId("top3-line");
+        const list = BR.byId("top3-list");
+        BR.fitText(title, 76, 52, 2);
+        BR.fitText(line, 34, 26, 3);
+        const fmt = new Intl.NumberFormat(data.locale);
+        const items = data.rows.map((r, i) => {
+          const item = document.createElement("div");
+          item.className = "top3-item";
+          const head = document.createElement("div");
+          head.className = "top3-head";
+          const parts = [
+            ["top3-rank", fmt.format(i + 1)],
+            ["top3-name", r.name],
+            ["top3-value", r.value + "\u00a0" + data.unit],
+          ];
+          for (const [cls, text] of parts) {
+            const span = document.createElement("span");
+            span.className = cls;
+            span.textContent = text;
+            head.append(span);
+          }
+          const bar = document.createElement("div");
+          bar.className = "top3-bar";
+          bar.style.width = Math.max(2, r.share * 100) + "%";
+          item.append(head, bar);
+          list.append(item);
+          return { item, bar, head };
+        });
+        tl.fromTo(
+          [title, line],
+          { opacity: 0, filter: "blur(8px)" },
+          { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out", stagger: 0.15 },
+          t0,
+        );
+        items.forEach(({ head, bar }, i) => {
+          const at = t0 + 0.45 + i * 0.22;
+          tl.fromTo(head, { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.4, ease: "expo.out" }, at);
+          tl.fromTo(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "expo.out" }, at + 0.08);
+        });
+        BR.leave(tl, [title, line, list], data);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["top3"] = tl;
+      });
+    })();
+  </script>
+</template>

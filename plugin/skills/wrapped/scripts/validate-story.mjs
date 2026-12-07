@@ -34,7 +34,7 @@ const MAX_HIDDEN = 5;
 const MAX_LANG = 35;
 
 const SEGMENT = '(?:[A-Za-z_][A-Za-z0-9_]*|\\d+)';
-const PLACEHOLDER = new RegExp(`\\{\\{(${SEGMENT}(?:\\.${SEGMENT})*)\\}\\}`, 'g');
+export const PLACEHOLDER = new RegExp(`\\{\\{(${SEGMENT}(?:\\.${SEGMENT})*)\\}\\}`, 'g');
 const FORBIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u;
 const DIGIT = /\p{N}/u;
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -42,7 +42,7 @@ const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** Walks own keys only; an index segment is valid only on an array. */
-function lookup(stats, path) {
+export function lookup(stats, path) {
   let cur = stats;
   for (const seg of path.split('.')) {
     if (/^\d+$/.test(seg)) {
@@ -56,7 +56,7 @@ function lookup(stats, path) {
 }
 
 /** A value the video can print: a finite number, a non-empty string, or an estimated figure. */
-function printable(v) {
+export function printable(v) {
   if (typeof v === 'number') return Number.isFinite(v);
   if (typeof v === 'string') return v.length > 0;
   return isObject(v) && v.estimated === true && Number.isFinite(v.value);
