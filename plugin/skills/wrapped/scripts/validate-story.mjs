@@ -6,9 +6,8 @@
  * and the video template can build its timeline without guessing (spec §5.2, §5.3).
  * Zero dependencies and no network: only node: builtins, runs on Node 20+.
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { readFileSync, realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 export const YEAR_SCENES = [
   'intro',
@@ -36,7 +35,7 @@ const MAX_LANG = 35;
 
 const SEGMENT = '(?:[A-Za-z_][A-Za-z0-9_]*|\\d+)';
 const PLACEHOLDER = new RegExp(`\\{\\{(${SEGMENT}(?:\\.${SEGMENT})*)\\}\\}`, 'g');
-const FORBIDDEN = /[\p{Cc}\p{Zl}\p{Zp}‪-‮⁦-⁩]/u;
+const FORBIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u;
 const DIGIT = /\p{N}/u;
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -272,6 +271,19 @@ function cli(args) {
   return 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+/**
+ * Node loads the main module by its real path, so argv[1] is compared after resolving symlinks:
+ * a symlinked skill folder (dotfiles, /home -> /var/home, /tmp -> /private/tmp) must still validate.
+ */
+function isMain() {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMain()) {
   process.exitCode = cli(process.argv.slice(2));
 }
