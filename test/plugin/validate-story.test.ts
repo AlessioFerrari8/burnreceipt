@@ -82,6 +82,17 @@ describe('validateStory', () => {
     expect(validateStory(story, yearStats)).toEqual({ ok: true });
   });
 
+  it('accepts the demo story against --demo --year 2026, all scenes on, no digits', async () => {
+    const story: Story = JSON.parse(readFileSync(join(SKILL_DIR, 'story.demo.json'), 'utf8'));
+    expect(story).toMatchObject({ period: 'year', lang: 'en', hiddenProjects: [] });
+    expect(story.scenes.map((s) => s.id)).toEqual(YEAR_SCENES);
+    expect(story.scenes.some((s) => s.skip)).toBe(false);
+    // It must say in words that the numbers are sample data: the video has no DEMO mark.
+    expect(JSON.stringify(story)).toMatch(/sample data|demo data|made-up/i);
+    const demoYear = await runJson(['--demo', '--year', '2026', '--json', '--include-names']);
+    expect(validateStory(story, demoYear)).toEqual({ ok: true });
+  });
+
   it('accepts a month story against the demo month stats', () => {
     expect(MONTH_SCENES).toEqual([
       'intro',
