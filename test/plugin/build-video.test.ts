@@ -283,7 +283,10 @@ describe('formatValue', () => {
     expect(formatValue('year.prompts', stats, 'it')).toBe('1.234');
     expect(formatValue('year.prompts', stats, 'en')).toBe('1,234');
     const dir = outDir();
-    await buildVideo({ story: yearStory({ lang: 'it' }), stats, outDir: dir });
+    const story = withScene(yearStory({ lang: 'it' }), 'receipt', {
+      line: '{{year.prompts}} prompts in {{year.year}}.',
+    });
+    await buildVideo({ story, stats, outDir: dir });
     const receipt = resolvedStory(dir).scenes.find((s) => s.id === 'receipt');
     expect(receipt?.line).toBe('1.234 prompts in 2026.');
   });
