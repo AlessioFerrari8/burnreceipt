@@ -101,7 +101,13 @@ describe('parseCli', () => {
     expect(msg(['--year', '2026'])).toBe(
       '--year prints JSON only for now: add --json or --highlights.',
     );
-    expect(msg(['--demo', '--year', '2026', '--json'])).toBe('--demo does not support --year yet.');
+    expect(parseCli(['--demo', '--year', '2026', '--json'], ctx())).toMatchObject({
+      demo: true,
+      periodKind: 'year',
+    });
+    expect(msg(['--demo', '--year', '2026'])).toBe(
+      '--year prints JSON only for now: add --json or --highlights.',
+    );
     expect(isUserError(errorOf(() => parseCli(['--year', '26', '--json'], ctx())))).toBe(true);
   });
 
@@ -192,7 +198,7 @@ describe('parseCli', () => {
     expect(msg(['--highlights'])).toBe('--highlights needs --year or --month.');
     expect(msg(['--days', '7', '--highlights'])).toBe('--highlights needs --year or --month.');
     expect(msg(['--demo', '--year', '2026', '--highlights'])).toBe(
-      '--demo does not support --highlights yet.',
+      '--demo does not support --highlights.',
     );
   });
 
