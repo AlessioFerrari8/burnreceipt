@@ -22,7 +22,7 @@
     {
       "id": "project",
       "title": "{{year.projects.top.0.name}}",
-      "line": "{{year.projects.top.0.prompts}} prompts, from {{year.projects.top.0.firstDay}} to {{year.projects.top.0.lastDay}}."
+      "line": "The one project that kept coming back, all year long."
     },
     {
       "id": "top3",
@@ -57,7 +57,7 @@
     {
       "id": "receipt",
       "title": "The receipt",
-      "line": "{{year.prompts}} prompts of sample data, priced like the real thing."
+      "line": "All of it sample data, priced like the real thing."
     }
   ]
 }
