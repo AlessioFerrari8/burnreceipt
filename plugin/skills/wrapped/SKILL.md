@@ -64,22 +64,24 @@ Write it in the user's language (the language they talk to you in). Start from `
 
 Never type a digit. Every number, year and date goes through `{{path}}`, a path from the root of `stats.json`: `{{year.activeHours}}`, `{{year.projects.top.0.name}}`, `{{period.label}}`. No spaces inside the braces. A placeholder must point at a number, a non-empty string or an estimated figure; if the value is `null` or missing, pick another key or skip the scene.
 
-Useful keys for a yearly story (`year.*` and `period.*` always exist; the rest only when there are recent transcripts):
+Useful keys for a yearly story. The `year.*` and `period.*` keys always exist, but those marked (may be null) are `null` when Claude Code's stats cache is missing, and `year.projects.top` and `year.modelTokens` can be shorter than the indexes below. The `counters.*` keys exist only when there are recent transcripts. `story.example.json` uses some nullable keys: when the validator flags one, pick another key or skip the scene.
 
 | Scene | Keys |
 |---|---|
 | intro | `year.year`, `year.activeDays`, `period.label` |
 | hours | `year.activeHours` (always an estimate: the video adds "≈", so do not write "about") |
-| map | `year.longestStreak`, `year.activeDays`, `year.busiestDay.date` |
+| map | `year.longestStreak`, `year.activeDays`, `year.busiestDay.date` (may be null) |
 | project | `year.projects.top.0.name`, `.prompts`, `.activeDays`, `.firstDay`, `.lastDay` |
 | top3 | `year.projects.count`, `year.projects.top.1.name`, `year.projects.top.2.name` |
-| wildest | `year.longestSession.date`, `year.longestSession.messages`, `year.busiestDay.prompts` |
-| habits | `year.prompts`, `year.busiestDay.date`, `counters.*` (recent only) |
+| wildest | `year.longestSession.date`, `year.longestSession.messages` (may be null), `year.busiestDay.prompts` (may be null) |
+| habits | `year.prompts`, `year.busiestDay.date` (may be null), `counters.*` (recent only) |
 | models | `year.modelTokens.0.model`, `year.modelTokens.0.tokens`, `year.cost.exactYearUsd`, `year.cost.recentUsd` (often `null`) |
 | persona | `year.persona.title`, `year.persona.reason` |
-| receipt | `year.prompts`, `year.sessions`, `year.toolCalls`, `period.label` |
+| receipt | `year.prompts`, `year.sessions` (may be null), `year.toolCalls` (may be null), `year.messages` (may be null), `period.label` |
 
 For a monthly story use the root keys: `activeMs`, `prompts.count`, `sessions.count`, `projects.top.0.name`, `persona.title`, `persona.reason`, `period.label`, `counters.*`.
+
+`year.persona.reason` and `persona.reason` are fixed English sentences. Use them only in an English story; in any other language, paraphrase the persona in the story's language with the numeric keys.
 
 ### Words
 
@@ -95,7 +97,7 @@ Run `node "<skill dir>/scripts/validate-story.mjs" story.json stats.json`. Fix e
 1. `node --version` must be 22.19 or newer.
 2. Run `HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 doctor --json` and read `.ok` (it always exits 0).
 3. If a check fails, name it and tell the user how to fix it:
-   - Chrome: `npx -y hyperframes@0.10.20 browser ensure`.
+   - Chrome: `HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 browser ensure`.
    - FFmpeg: install it with the system package manager, or set `HYPERFRAMES_FFMPEG_PATH` and `HYPERFRAMES_FFPROBE_PATH`.
 
 If the renderer cannot be fixed now, go to step 11.
@@ -106,15 +108,15 @@ Run `node "<skill dir>/scripts/build-video.mjs" story.json stats.json video`, ad
 
 ## 10. Render
 
-Run `cd video && HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 render --quality delivery -o ../wrapped-<label>.mp4`. It can take minutes: use a long timeout (up to 10 minutes), or run it in the background with a log and wait for `Render complete` or `Render failed`.
+From the work folder, run `(cd video && HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 render --quality delivery -o ../wrapped-<label>.mp4)`. The subshell keeps the work folder as the current directory. It can take minutes: use a long timeout (up to 10 minutes), or run it in the background with a log and wait for `Render complete` or `Render failed`.
 
 ## 11. Fallback without Chrome or FFmpeg
 
-Still give the user something to share:
+Still give the user something to share. Run these from the work folder:
 
 - Monthly: `npx -y burnreceipt@0.2.0 --month YYYY-MM --out receipt`.
 - Yearly: `npx -y burnreceipt@0.2.0 --out receipt`, and say the receipt covers the last 30 days (`--year` makes no images).
-- In both cases, if step 9 ran, offer the HTML preview: `cd video && npx -y hyperframes@0.10.20 preview`.
+- In both cases, if step 9 ran, offer the HTML preview: `(cd video && HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 preview)`.
 - Say exactly what to install to get the MP4 (step 8).
 
 ## 12. Answer

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -75,7 +75,7 @@ function withScene(story: Story, id: string, patch: Record<string, unknown>): St
 }
 
 describe('validateStory', () => {
-  it('accepts the example story against the demo stats', () => {
+  it('accepts the example story against the fixture year stats', () => {
     const story = exampleStory();
     expect(story.scenes.map((s) => s.id)).toEqual(YEAR_SCENES);
     expect(story.scenes.some((s) => s.skip)).toBe(false);
@@ -186,11 +186,13 @@ describe('validateStory', () => {
   });
 
   it('rejects control and bidi characters', () => {
-    for (const bad of ['a\nb', 'a‮b', 'a b', 'a⁧b']) {
+    for (const bad of ['a\nb', 'a\u202eb', 'a\u2028b', 'a\u2067b']) {
       const story = withScene(exampleStory(), 'note', { line: bad });
       expect(errorsOf(story).some((e) => e.startsWith('note.line: control'))).toBe(true);
     }
-    expect(errorsOf(withScene(exampleStory(), 'note', { line: '👩‍💻 done' }))).toEqual([]);
+    expect(
+      errorsOf(withScene(exampleStory(), 'note', { line: '\u{1F469}\u200d\u{1F4BB} done' })),
+    ).toEqual([]);
   });
 
   it('requires intro and receipt, never skipped', () => {
@@ -312,9 +314,12 @@ describe('validate-story.mjs CLI', () => {
     return [storyPath, statsPath];
   }
 
-  function run(args: string[]): { status: number; stdout: string; stderr: string } {
+  function run(
+    args: string[],
+    script = SCRIPT,
+  ): { status: number; stdout: string; stderr: string } {
     try {
-      const stdout = execFileSync(process.execPath, [SCRIPT, ...args], {
+      const stdout = execFileSync(process.execPath, [script, ...args], {
         encoding: 'utf8',
         stdio: 'pipe',
       });
@@ -342,6 +347,17 @@ describe('validate-story.mjs CLI', () => {
     const r = run([storyPath, statsPath]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain(storyPath);
+  });
+
+  it('still validates when the script path goes through a symlink', () => {
+    const link = join(tmpDir('br-link-'), 'scripts');
+    symlinkSync(join(SKILL_DIR, 'scripts'), link, 'junction');
+    const r = run(
+      files(withScene(exampleStory(), 'wildest', { line: '300 commit' })),
+      join(link, 'validate-story.mjs'),
+    );
+    expect(r.status).toBe(1);
+    expect(r.stderr).toBe('wildest.line: digits outside {{…}}: "300 commit"\n');
   });
 
   it('exits 2 with usage on wrong arguments', () => {
