@@ -57,7 +57,7 @@
     {
       "id": "receipt",
       "title": "The receipt",
-      "line": "{{year.prompts}} prompts over {{period.label}}."
+      "line": "{{year.prompts}} prompts in {{year.year}}."
     }
   ]
 }

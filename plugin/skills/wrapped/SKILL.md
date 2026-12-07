@@ -68,7 +68,7 @@ Useful keys for a yearly story. The `year.*` and `period.*` keys always exist, b
 
 | Scene | Keys |
 |---|---|
-| intro | `year.year`, `year.activeDays`, `period.label` |
+| intro | `year.year`, `year.activeDays` |
 | hours | `year.activeHours` (always an estimate: the video adds "≈", so do not write "about") |
 | map | `year.longestStreak`, `year.activeDays`, `year.busiestDay.date` (may be null) |
 | project | `year.projects.top.0.name`, `.prompts`, `.activeDays`, `.firstDay`, `.lastDay` |
@@ -77,7 +77,9 @@ Useful keys for a yearly story. The `year.*` and `period.*` keys always exist, b
 | habits | `year.prompts`, `year.busiestDay.date` (may be null), `counters.*` (recent only) |
 | models | `year.modelTokens.0.model`, `year.modelTokens.0.tokens`, `year.cost.exactYearUsd`, `year.cost.recentUsd` (often `null`) |
 | persona | `year.persona.title`, `year.persona.reason` |
-| receipt | `year.prompts`, `year.sessions` (may be null), `year.toolCalls` (may be null), `year.messages` (may be null), `period.label` |
+| receipt | `year.prompts`, `year.sessions` (may be null), `year.toolCalls` (may be null), `year.messages` (may be null) |
+
+In a yearly `stats.json`, `period.*` describes the recent window of the root keys (`counters.*`, `cost.*`), not the year: for the year use `year.year`.
 
 For a monthly story use the root keys: `activeMs`, `prompts.count`, `sessions.count`, `projects.top.0.name`, `persona.title`, `persona.reason`, `period.label`, `counters.*`.
 
