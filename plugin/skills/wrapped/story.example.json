@@ -22,7 +22,7 @@
     {
       "id": "project",
       "title": "{{year.projects.top.0.name}}",
-      "line": "{{year.projects.top.0.prompts}} prompts, from {{year.projects.top.0.firstDay}} to {{year.projects.top.0.lastDay}}."
+      "line": "Active on {{year.projects.top.0.activeDays}} days, from {{year.projects.top.0.firstDay}} to {{year.projects.top.0.lastDay}}."
     },
     {
       "id": "top3",
@@ -57,7 +57,7 @@
     {
       "id": "receipt",
       "title": "The receipt",
-      "line": "{{year.prompts}} prompts in {{year.year}}."
+      "line": "{{year.sessions}} sessions and {{year.toolCalls}} tool calls, all in one year."
     }
   ]
 }
