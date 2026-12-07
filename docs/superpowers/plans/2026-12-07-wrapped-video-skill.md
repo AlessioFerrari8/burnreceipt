@@ -15,7 +15,7 @@
 - La CLI resta 100% offline: nessun codice di rete in `src/`; il test statico, `test/offline-dynamic.test.ts` e il job CI `offline` devono restare verdi. HyperFrames **non** entra in `package.json` né in `files`.
 - Node ≥ 20 per la CLI; Node ≥ 22.19 solo per il render (lo controlla la skill).
 - Numeri: solo da burnreceipt. Esatti, tranne `activeHours` annuale che porta sempre `estimated: true` e nel video "≈" + "stima".
-- `history.jsonl` e `stats-cache.json` si leggono solo con `--year` o `--highlights`. Il testo dei prompt solo con `--highlights`. Mai sulle immagini.
+- `history.jsonl` e `stats-cache.json` si leggono solo con `--year` o `--highlights` (`history.jsonl` anche con `--month`, solo timestamp, per i giorni cancellati). Il testo dei prompt solo con `--highlights`. Mai sulle immagini.
 - Nomi progetto: alias "Project A" di default; nomi veri solo con `--include-names` (la skill lo passa dopo conferma).
 - Formati interni di Claude Code: file assente, JSON rotto o `version` diversa da 5 → statistica omessa + riga in `warnings`, mai un errore fatale.
 - Video: 1080×1920, 30 fps, MP4 H.264; annuale ~35-45 s, mensile ~20-25 s; nessuna musica inclusa.
