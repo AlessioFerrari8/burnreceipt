@@ -36,9 +36,9 @@ No transcripts at hand? `npx burnreceipt --demo` renders a receipt from fake dat
 |---|---|
 | `~/.claude/projects/**/*.jsonl` (subagent files included), only files modified in the period | `.credentials*`, OAuth tokens, any auth file |
 | Per line: `type`, `timestamp`, `sessionId`, message id, model, token usage, tool names, the extension and line count of edit inputs, `is_error`, filter flags (`isSidechain`, `isMeta`, ...) | Bash commands and output, tool results, thinking blocks, `cwd`, git branch, file names and paths (only an extension and a hash are kept) |
-| Text of your prompts and of the replies: **in memory only**, to measure length and count the fixed words in [`src/vocab.ts`](src/vocab.ts), then discarded | `stats-cache.json`, `settings*.json`, `.env`, anything outside `projects/` |
+| Text of your prompts and of the replies: **in memory only**, to measure length and count the fixed words in [`src/vocab.ts`](src/vocab.ts), then discarded | `settings*.json`, `.env`, anything outside `projects/` (`stats-cache.json` is read only with `--year`) |
 
-`history.jsonl` (your prompt history) is opened only with `--month`, and only when the month's transcripts start after its first day: for the days before the first transcript, just the timestamp of each prompt is kept to count them. Prompt text there is used only to skip slash commands and is never kept. The default run and `--days` never open it.
+`history.jsonl` (your prompt history) is never opened by the default run or `--days`. `--month` reads only the timestamps of the days whose transcripts are gone, `--year` reads timestamps, project folders and session ids, and `--highlights` reads the text of your prompts and prints a short excerpt of it so that your own agent can write the story. Slash commands are skipped everywhere.
 
 On the image, in the terminal and in `--json` there are only numbers, tool names, model families, file extensions and word counters: never prompt text, paths, project names, MCP server names, branches or usernames. Project and MCP server names appear only with `--include-names`.
 
