@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "period": "year",
+  "lang": "en",
+  "hiddenProjects": [],
+  "scenes": [
+    {
+      "id": "intro",
+      "title": "A {{year.year}} with Claude Code",
+      "line": "Sample data, not a real person: {{year.activeDays}} made-up days with an agent."
+    },
+    {
+      "id": "hours",
+      "title": "Time at the keyboard",
+      "line": "Back-and-forth time, estimated the way a real year would be."
+    },
+    {
+      "id": "map",
+      "title": "The year, day by day",
+      "line": "The longest streak ran {{year.longestStreak}} days in a row."
+    },
+    {
+      "id": "project",
+      "title": "{{year.projects.top.0.name}}",
+      "line": "{{year.projects.top.0.prompts}} prompts, from {{year.projects.top.0.firstDay}} to {{year.projects.top.0.lastDay}}."
+    },
+    {
+      "id": "top3",
+      "title": "Where the prompts went",
+      "line": "{{year.projects.count}} projects, and none of them ever let go."
+    },
+    {
+      "id": "wildest",
+      "title": "The marathon",
+      "line": "On {{year.longestSession.date}} one session ran {{year.longestSession.messages}} messages."
+    },
+    {
+      "id": "habits",
+      "title": "Creature of habit",
+      "line": "Busiest day: {{year.busiestDay.date}}, with {{year.busiestDay.prompts}} prompts."
+    },
+    {
+      "id": "models",
+      "title": "Model of the year",
+      "line": "{{year.modelTokens.0.model}} carried {{year.modelTokens.0.tokens}} tokens."
+    },
+    {
+      "id": "persona",
+      "title": "{{year.persona.title}}",
+      "line": "{{year.persona.reason}}"
+    },
+    {
+      "id": "note",
+      "title": "One honest line",
+      "line": "Every number here is demo data. Run it on your own year."
+    },
+    {
+      "id": "receipt",
+      "title": "The receipt",
+      "line": "{{year.prompts}} prompts of sample data, priced like the real thing."
+    }
+  ]
+}
