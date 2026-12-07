@@ -223,4 +223,58 @@ export interface Wrapped {
   projects: { count: number; top?: { name: string; activeMs: number }[] };
   persona: { title: string; reason: string };
   warnings: string[];
+  /** Only with --year: the calendar-year aggregate; the rest of the object is the recent window. */
+  year?: YearStats;
+}
+
+/**
+ * Hours estimated from prompt timestamps where no transcript exists (spec §4). All three values
+ * are hours rounded to 0.1, and value is the rounded sum of the two parts, so they always add up.
+ * tailMs and calibrationDays tell how reliable the estimate is.
+ */
+export interface EstimatedHours {
+  value: number;
+  estimated: true;
+  exactPart: number;
+  estimatedPart: number;
+  tailMs: number;
+  calibrationDays: number;
+}
+
+export type YearSource = 'history' | 'statsCache' | 'transcripts';
+/** Local days 'YYYY-MM-DD', inclusive. */
+export interface DayRange {
+  from: string | null;
+  to: string | null;
+}
+
+export interface YearStats {
+  year: number;
+  /** The days each source actually covers inside the year. */
+  coverage: {
+    history: DayRange;
+    statsCache: DayRange | null;
+    transcripts: { from: string; to: string } | null;
+  };
+  /** Where every field comes from (spec §4: each statistic carries its source). */
+  sources: Record<string, YearSource[]>;
+  activeHours: EstimatedHours;
+  activeDays: number;
+  longestStreak: number;
+  prompts: number;
+  messages: number | null;
+  sessions: number | null;
+  toolCalls: number | null;
+  dayPrompts: Record<string, number>; // local 'YYYY-MM-DD' -> prompts, keys sorted
+  hourPrompts: number[]; // 24 entries, local hour
+  weekdayPrompts: number[]; // 7 entries, index 0 = Monday
+  busiestDay: { date: string; prompts: number } | null;
+  projects: {
+    count: number;
+    top: { name: string; prompts: number; activeDays: number; firstDay: string; lastDay: string }[];
+  };
+  modelTokens: { model: string; family: ModelFamily; tokens: number }[];
+  cost: { exactYearUsd: number | null; recentUsd: number | null; recentLabel: string | null };
+  longestSession: { durationMs: number; messages: number; date: string } | null;
+  persona: { title: string; reason: string };
 }

@@ -74,6 +74,35 @@ describe('parseCli', () => {
     expect([cfg.sinceMs, cfg.untilMs]).toEqual([Date.parse('2026-10-01T00:00:00Z'), NOW]);
   });
 
+  it('--year starts at local midnight of 1 January and ends now while in progress', () => {
+    const cfg = parseCli(['--year', '2026', '--json'], ctx({ systemTz: 'Europe/Rome' }));
+    expect(cfg.periodKind).toBe('year');
+    expect([cfg.sinceMs, cfg.untilMs]).toEqual([Date.parse('2025-12-31T23:00:00Z'), NOW]);
+    const past = parseCli(['--year', '2025', '--json'], ctx());
+    expect([past.sinceMs, past.untilMs]).toEqual([
+      Date.parse('2025-01-01T00:00:00Z'),
+      Date.parse('2026-01-01T00:00:00Z'),
+    ]);
+    expect(parseCli(['--year', '2026', '--dry-run'], ctx()).mode).toBe('dryRun');
+    expect(parseCli(['--year', '2026', '--list-files'], ctx()).mode).toBe('listFiles');
+  });
+
+  it('--year rejects other shapes, early years and unsupported combinations', () => {
+    const msg = (argv: string[]) => errorOf(() => parseCli(argv, ctx())).message;
+    expect(msg(['--year', '26', '--json'])).toBe('--year must look like 2026, got "26"');
+    expect(msg(['--year', '2026-01', '--json'])).toBe('--year must look like 2026, got "2026-01"');
+    expect(msg(['--year', '1969', '--json'])).toBe('--year must be 1970 or later, got "1969"');
+    expect(msg(['--year', '2026', '--month', '2026-09', '--json'])).toBe(
+      'Use only one of --days, --month, --year, --all.',
+    );
+    expect(msg(['--year', '2026', '--all', '--json'])).toBe(
+      'Use only one of --days, --month, --year, --all.',
+    );
+    expect(msg(['--year', '2026'])).toBe('--year prints JSON only for now: add --json.');
+    expect(msg(['--demo', '--year', '2026', '--json'])).toBe('--demo does not support --year yet.');
+    expect(isUserError(errorOf(() => parseCli(['--year', '26', '--json'], ctx())))).toBe(true);
+  });
+
   it('--all, --days, --idle, --plan, --seed, --include-names, --prices, --open', () => {
     expect(parseCli(['--all'], ctx()).sinceMs).toBe(0);
     const cfg = parseCli(
@@ -155,6 +184,7 @@ describe('parseCli', () => {
     for (const flag of [
       '--days',
       '--month',
+      '--year',
       '--all',
       '--json',
       '--demo',
