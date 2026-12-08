@@ -8,9 +8,9 @@
     }
     #receipt-printer {
       position: absolute;
-      left: 100px;
-      top: 210px;
-      width: 880px;
+      left: 90px;
+      top: 236px;
+      width: 900px;
       height: 110px;
       border-radius: 30px 30px 18px 18px;
       background: var(--ink);
@@ -25,40 +25,51 @@
       border-radius: 6px;
       background: #000;
     }
+    /* The paper's first 16 px sit under the printer: its torn top edge shows only once it falls. */
     #receipt-window {
       position: absolute;
-      left: 160px;
-      top: 298px;
-      width: 760px;
-      height: 1622px;
+      left: 0;
+      top: 330px;
+      width: 1080px;
+      height: 1606px;
       overflow: hidden;
     }
     #receipt-paper {
-      width: 760px;
-      padding: 64px 56px 84px;
+      width: 840px;
+      margin-left: 120px;
+      padding: 76px 64px 100px;
       background: var(--paper);
       color: var(--ink);
     }
+    /* What stays in the printer after the tear. */
+    #receipt-stub {
+      position: absolute;
+      left: 120px;
+      top: 330px;
+      width: 840px;
+      height: 40px;
+      background: var(--paper);
+    }
     #receipt-title {
-      font-size: 52px;
+      font-size: 64px;
       text-align: center;
       color: var(--ink);
     }
     .receipt-rule {
-      margin: 30px 0;
-      border-top: 3px dashed var(--ink);
+      margin: 32px 0;
+      border-top: 4px dashed var(--ink);
     }
     .receipt-row {
       display: flex;
       align-items: baseline;
-      gap: 12px;
+      gap: 14px;
       font-family: var(--mono);
-      font-size: 29px;
-      line-height: 1.75;
+      font-size: 34px;
+      line-height: 1.7;
     }
     .receipt-label {
       flex: none;
-      max-width: 420px;
+      max-width: 540px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -67,7 +78,7 @@
       flex: 1;
       min-width: 16px;
       border-bottom: 3px dotted var(--ink-muted);
-      transform: translateY(-8px);
+      transform: translateY(-9px);
     }
     .receipt-value {
       flex: none;
@@ -75,14 +86,14 @@
       white-space: nowrap;
     }
     #receipt-line {
-      font-size: 29px;
+      font-size: 32px;
       line-height: 1.45;
       text-align: center;
       color: var(--ink);
     }
     #receipt-since {
       margin-top: 14px;
-      font-size: 26px;
+      font-size: 30px;
       line-height: 1.4;
       text-align: center;
       color: var(--ink-muted);
@@ -91,18 +102,18 @@
       display: flex;
       justify-content: center;
       align-items: stretch;
-      gap: 4px;
-      height: 84px;
-      margin-top: 40px;
+      gap: 5px;
+      height: 100px;
+      margin-top: 44px;
     }
     .receipt-bar {
       background: var(--ink);
     }
     #receipt-sig {
-      margin-top: 22px;
+      margin-top: 24px;
       font-family: var(--mono);
       font-weight: 700;
-      font-size: 32px;
+      font-size: 38px;
       line-height: 1.3;
       text-align: center;
     }
@@ -123,6 +134,7 @@
             <div id="receipt-sig">npx burnreceipt</div>
           </div>
         </div>
+        <div id="receipt-stub" data-layout-ignore></div>
         <div id="receipt-printer"><div id="receipt-slot"></div></div>
       </div>
     </div>
@@ -141,9 +153,9 @@
         const since = BR.text("receipt-since", data.since);
         const rowsBox = BR.byId("receipt-rows");
         const barcode = BR.byId("receipt-barcode");
-        BR.fitText(title, 52, 36, 2);
+        BR.fitText(title, 64, 40, 2);
         if (!line.textContent.trim()) line.style.display = "none";
-        else BR.fitText(line, 29, 24, 4);
+        else BR.fitText(line, 32, 28, 4);
         if (!data.since) since.style.display = "none";
         const rows = data.rows.map((r) => {
           const row = document.createElement("div");
@@ -164,10 +176,12 @@
         for (const w of data.bars) {
           const bar = document.createElement("span");
           bar.className = "receipt-bar";
-          bar.style.width = w * 3 + "px";
+          bar.style.width = w * 3.5 + "px";
           barcode.append(bar);
         }
-        BR.tear(paper, 16, false, true);
+        BR.tear(paper, 16, true, true);
+        const stub = BR.byId("receipt-stub");
+        BR.tear(stub, 16, false, true);
 
         // The printout grows out of the slot one printed line at a time; the torn end comes last.
         const H = paper.offsetHeight;
@@ -180,7 +194,9 @@
           .sort((a, b) => a - b);
         marks.push(H);
         tl.fromTo(win, { clipPath: `inset(0 0 ${W}px 0)` }, { clipPath: `inset(0 0 ${W}px 0)`, duration: 0.01 }, 0);
-        const budget = Math.max(1.6, data.duration - t0 - 2.2);
+        // Printing ends with time to read it, then the sheet is torn off in the last 0.85 s.
+        const tearAt = data.duration - 0.85;
+        const budget = Math.max(1.6, tearAt - t0 - 1.65);
         const step = budget / marks.length;
         marks.forEach((bottom, i) => {
           tl.to(
@@ -189,6 +205,24 @@
             t0 + 0.2 + i * step,
           );
         });
+        // The tear: a tug up, the clip lets go, the stub stays in the slot and the sheet drops away,
+        // still falling on the last frame.
+        const printer = BR.byId("receipt-printer");
+        tl.fromTo(stub, { opacity: 0 }, { opacity: 1, duration: 0.01 }, tearAt + 0.07);
+        tl.to(win, { clipPath: "inset(0 0 0px 0)", duration: 0.01 }, tearAt + 0.07);
+        tl.fromTo(paper, { y: 0 }, { y: -12, duration: 0.07, ease: "power2.out" }, tearAt);
+        tl.fromTo(
+          paper,
+          { y: -12, rotation: 0, transformOrigin: "50% 0%" },
+          { y: 1100, rotation: 6, duration: 0.95, ease: "power2.in", immediateRender: false },
+          tearAt + 0.07,
+        );
+        tl.fromTo(
+          printer,
+          { x: 0 },
+          { x: 6, duration: 0.05, ease: "power1.inOut", yoyo: true, repeat: 3 },
+          tearAt + 0.05,
+        );
         window.__timelines = window.__timelines || {};
         window.__timelines["receipt"] = tl;
       });
