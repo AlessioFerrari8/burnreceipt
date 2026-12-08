@@ -185,6 +185,9 @@ function formatPrintable(path, value, locale) {
     return value;
   }
   if (last === 'year') return String(value);
+  // The two parts of year.activeHours are hours, not counts: the estimated one keeps its "≈".
+  if (last === 'exactPart') return nbsp(`${hoursText(value, locale)} h`);
+  if (last === 'estimatedPart') return nbsp(`≈ ${hoursText(value, locale)} h`);
   if (last.endsWith('Ms')) {
     if (Math.abs(value) < HOUR_MS) {
       return nbsp(`${number(Math.round(value / 60_000), locale)} min`);

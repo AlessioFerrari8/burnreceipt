@@ -403,6 +403,13 @@ describe('formatValue', () => {
     expect(formatValue('year.year', yearStats, 'en')).toBe('2026');
   });
 
+  it('the exact and estimated parts of the hours render as hours', () => {
+    const stats = clone(yearStats);
+    stats.year.activeHours = { ...stats.year.activeHours, exactPart: 47.2, estimatedPart: 3.25 };
+    expect(formatValue('year.activeHours.exactPart', stats, 'en')).toBe(`47${NBSP}h`);
+    expect(formatValue('year.activeHours.estimatedPart', stats, 'it')).toBe(`≈${NBSP}3,3${NBSP}h`);
+  });
+
   it('estimated hours render as "≈ 412 h" plus the "estimate"/"stima" label', async () => {
     const stats = clone(yearStats);
     stats.year.activeHours = { ...stats.year.activeHours, value: 412.4 };
