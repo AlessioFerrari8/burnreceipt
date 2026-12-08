@@ -12,6 +12,7 @@ import { calibrateTailMs, estimateDayMs } from './estimate-hours';
 import { formatCount, truncate } from './format';
 import { pickYearPersona } from './persona-year';
 import { findPriceRule, modelFamily, normalizeModelId } from './prices';
+import { projectName } from './project-name';
 import type { HistoryEntry } from './sources/history';
 import type { StatsCache } from './sources/stats-cache';
 import { addDays, localMidnight, localParts } from './time';
@@ -36,7 +37,7 @@ export interface YearInput {
 const HOUR_MS = 3_600_000;
 const TOKENS_PER_MTOK = 1_000_000;
 const TOP_PROJECTS = 5;
-// Same cap as the names in --json: model ids and folder names come from files we do not control.
+// Same cap as the names in --json: model ids come from a file we do not control.
 const MAX_NAME_CHARS = 64;
 
 const round1 = (x: number) => Math.round(x * 10) / 10;
@@ -81,12 +82,6 @@ function daysFrom(from: string, to: string): string[] {
   const days: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
   return days;
-}
-
-/** Last non-empty path segment; Windows paths too, which node:path on POSIX does not split. */
-export function projectName(path: string): string {
-  const parts = path.split(/[\\/]/).filter((p) => p !== '');
-  return truncate(parts[parts.length - 1] ?? path, MAX_NAME_CHARS);
 }
 
 interface YearBounds {
@@ -157,7 +152,7 @@ function projects(entries: HistoryEntry[], input: YearInput, tz: string): YearSt
     top: ranked.slice(0, TOP_PROJECTS).map(([path, list], i) => {
       const days = [...new Set(list.map((e) => localParts(e.ts, tz).date))].sort();
       return {
-        name: input.includeNames ? projectName(path) : projectAlias(i),
+        name: (input.includeNames && projectName(path)) || projectAlias(i),
         prompts: list.length,
         activeDays: days.length,
         firstDay: days[0],

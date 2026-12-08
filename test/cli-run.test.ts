@@ -4,7 +4,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  renameSync,
   rmSync,
   utimesSync,
   writeFileSync,
@@ -29,6 +28,8 @@ import { tmpDir } from './helpers/pipeline';
 import { pngInfo } from './helpers/png';
 
 const NOW = Date.parse('2026-10-11T12:00:00Z');
+// Inside the default 30 days before NOW.
+const T_PROMPT = Date.parse('2026-10-05T10:00:00Z');
 
 function fakeIo(ctx: Partial<CliContext> = {}) {
   const out: string[] = [];
@@ -149,10 +150,16 @@ describe('main', () => {
       expect(t.stdout()).not.toContain(s);
   });
 
-  it('--include-names reveals project names', async () => {
+  it('--include-names reveals project names: the folder name, never the encoded path', async () => {
     const t = fakeIo();
     await main(['--json', '--include-names', '--claude-dir', fixtureRoot()], t.io);
-    expect(t.stdout()).toContain(PROJECT_MAIN);
+    const w = JSON.parse(t.stdout());
+    expect(w.projects.top.map((p: { name: string }) => p.name)).toEqual([
+      'secret-client-acme',
+      'side-project',
+    ]);
+    expect(w.sessions.longest.project).toBe('secret-client-acme');
+    for (const s of [PROJECT_MAIN, 'home-user', '/home/']) expect(t.stdout()).not.toContain(s);
   });
 
   it('exits 1 with a clear message when there are no transcripts', async () => {
@@ -344,12 +351,23 @@ describe('main: --demo --year', () => {
 
 describe('main: hardening', () => {
   it('caps long project names in --json --include-names', async () => {
-    const root = fixtureRoot();
+    const root = tmpDir('br-claude-');
     const long = `p${'x'.repeat(200)}`;
-    renameSync(join(root, 'projects', PROJECT_MAIN), join(root, 'projects', long));
+    const dir = join(root, 'projects', `-home-user-${long}`);
+    mkdirSync(dir, { recursive: true });
+    const lines = [
+      userPrompt('s1', T_PROMPT, 'hello'),
+      userPrompt('s1', T_PROMPT + 60_000, 'again'),
+    ];
+    writeFileSync(
+      join(dir, 's1.jsonl'),
+      toJsonl(lines.map((l) => ({ ...l, cwd: `/home/user/${long}` }))),
+    );
     const t = fakeIo();
     expect(await main(['--json', '--include-names', '--claude-dir', root], t.io)).toBe(0);
-    expect(t.stdout()).toContain('pxxxx');
+    const name: string = JSON.parse(t.stdout()).projects.top[0].name;
+    expect(name.startsWith('pxxxx')).toBe(true);
+    expect(Array.from(name)).toHaveLength(64);
     expect(t.stdout()).not.toContain('x'.repeat(100));
     expect(t.stdout()).not.toContain('fileKey');
   });
@@ -649,6 +667,28 @@ describe('main: --highlights', () => {
       ),
     ).toBe(0);
     expect(JSON.parse(t.stdout()).projects[0].name).toBe('secret-client-acme');
+  });
+
+  it('names a project the same way as --json, for a month and for a year', async () => {
+    const r = root();
+    const run = async (args: string[]) => {
+      const t = fakeIo();
+      expect(await main([...args, '--include-names', '--claude-dir', r], t.io)).toBe(0);
+      return JSON.parse(t.stdout());
+    };
+    const month = await run(['--month', '2026-10', '--json']);
+    const monthExcerpt = await run(['--month', '2026-10', '--highlights']);
+    expect(monthExcerpt.projects[0].name).toBe('secret-client-acme');
+    expect(month.projects.top[0].name).toBe(monthExcerpt.projects[0].name);
+    expect(month.sessions.longest.project).toBe('secret-client-acme');
+
+    // A yearly export holds the recent window at its root: same names as year.projects.top.
+    const year = await run(['--year', '2026', '--json']);
+    const yearExcerpt = await run(['--year', '2026', '--highlights']);
+    expect(year.year.projects.top[0].name).toBe('secret-client-acme');
+    expect(year.projects.top[0].name).toBe(year.year.projects.top[0].name);
+    expect(year.sessions.longest.project).toBe('secret-client-acme');
+    expect(yearExcerpt.projects[0].name).toBe(year.year.projects.top[0].name);
   });
 
   it('works with --month and opens nothing but history.jsonl', async () => {

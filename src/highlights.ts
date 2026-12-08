@@ -7,11 +7,12 @@
  */
 import { projectAlias } from './aggregate';
 import { truncate } from './format';
+import { projectName } from './project-name';
 import { type HistoryEntry, isSlashCommand } from './sources/history';
 import { UNSAFE } from './term';
 import { localParts } from './time';
 import { startsWithHarnessMarkup } from './vocab';
-import { projectName, rankProjects } from './year';
+import { rankProjects } from './year';
 
 export const HIGHLIGHTS_MAX_BYTES = 15_000;
 export const SNIPPET_CHARS = 200;
@@ -127,7 +128,8 @@ export function buildHighlights(
     projects: ranked.map(([path, list], i) => {
       const days = [...new Set(list.map((e) => localParts(e.ts, tz).date))].sort();
       return {
-        name: cleanText(opts.includeNames ? projectName(path) : projectAlias(i)),
+        // The same name as year.projects.top and projects.top, so the agent can match them.
+        name: (opts.includeNames && projectName(path)) || projectAlias(i),
         prompts: list.length,
         activeDays: days.length,
         firstDay: days[0],

@@ -395,7 +395,8 @@ export function dryRunText(files: SourceFile[], cfg: CliConfig, extra: ExtraFile
   const since = localParts(cfg.sinceMs, cfg.tz).date;
   const mb = (totalBytes / 1_048_576).toFixed(1);
   const transcriptLines = [
-    'tool names, file extension and line counts of edits, is_error, isSidechain/isMeta flags.',
+    'tool names, file extension and line counts of edits, is_error, isSidechain/isMeta flags,',
+    'and the last folder of cwd when it is the project folder (the project name).',
     'Prompt and reply text: read in memory only to measure length and count the fixed',
     'words in src/vocab.ts, then discarded.',
   ];
@@ -420,7 +421,7 @@ export function dryRunText(files: SourceFile[], cfg: CliConfig, extra: ExtraFile
       'is read only to drop slash commands, then discarded; pasted contents are ignored.',
       'From stats-cache.json: daily message, session and tool-call counts, tokens per model,',
       'per-model totals, the longest session and the date of the first session.',
-      'Never read: tool output, Bash commands, thinking, cwd, git branch, credential and',
+      'Never read: tool output, Bash commands, thinking, the rest of cwd, git branch, credential and',
       'settings files, anything else outside <claude-dir>/projects.',
       '',
       'In --json: numbers, tool names, model ids and families, file extensions and word counters.',
@@ -441,12 +442,12 @@ export function dryRunText(files: SourceFile[], cfg: CliConfig, extra: ExtraFile
           'and only for the days before the first transcript. Only the timestamp of each prompt is',
           'extracted; the text is read just to drop slash commands and is not kept; pasted contents',
           'are ignored.',
-          'Never read: tool output, Bash commands, thinking, cwd, git branch, credential and',
+          'Never read: tool output, Bash commands, thinking, the rest of cwd, git branch, credential and',
           'settings files, anything else outside <claude-dir>/projects.',
         ]
       : [
           // Worded without the file names: the test checks that no file outside projects/ is listed.
-          'Never read: tool output, Bash commands, thinking, cwd, git branch, the prompt',
+          'Never read: tool output, Bash commands, thinking, the rest of cwd, git branch, the prompt',
           'history file, credential and settings files, anything outside <claude-dir>/projects.',
         ]),
     '',

@@ -22,11 +22,12 @@ const usage = (o: Partial<UsageEvent>): UsageEvent => ({
   cacheRead: 0,
   ...o,
 });
-const prompt = (ts: number, session = 's1', project = 'p1'): Event => ({
+const prompt = (ts: number, session = 's1', project = 'p1', projectName?: string): Event => ({
   kind: 'prompt',
   ts,
   session,
   project,
+  ...(projectName === undefined ? {} : { projectName }),
   chars: 10,
   words: 2,
   counters: {},
@@ -88,25 +89,58 @@ describe('aggregate on hand-built events', () => {
   });
 
   it('hides project and MCP names unless includeNames', () => {
+    const key = '-home-me-secret-client';
     const events: Event[] = [
-      prompt(T, 's1', 'secret-client'),
-      prompt(T + MIN, 's1', 'secret-client'),
+      prompt(T, 's1', key, 'secret-client'),
+      prompt(T + MIN, 's1', key, 'secret-client'),
       {
         kind: 'tool',
         ts: T + MIN,
         session: 's1',
-        project: 'secret-client',
+        project: key,
+        projectName: 'secret-client',
         sidechain: false,
         name: 'mcp',
         mcpServer: 'internal-crm',
       },
     ];
     const hidden = aggregate(events, testOptions(), noSource);
-    expect(JSON.stringify(hidden)).not.toMatch(/secret-client|internal-crm/);
+    expect(JSON.stringify(hidden)).not.toMatch(/secret-client|internal-crm|home-me/);
     expect(hidden.sessions.longest?.project).toBe('Project A');
     const shown = aggregate(events, testOptions({ includeNames: true }), noSource);
     expect(shown.projects.top?.[0].name).toBe('secret-client');
+    expect(shown.sessions.longest?.project).toBe('secret-client');
     expect(shown.tools.mcp.names).toEqual(['internal-crm']);
+    expect(JSON.stringify(shown)).not.toContain(key);
+  });
+
+  it('never shows a folder key: a project with no proven folder name keeps its alias', () => {
+    const named = '-home-me-alpha';
+    const unknown = '-home-me-secret-folder';
+    const events: Event[] = [
+      prompt(T, 's1', unknown),
+      prompt(T + MIN, 's1', unknown),
+      prompt(T + 2 * MIN, 's1', unknown),
+      prompt(T + 10 * MIN, 's2', named, 'alpha'),
+    ];
+    const w = aggregate(events, testOptions({ includeNames: true }), noSource);
+    expect(w.projects.top?.map((p) => p.name)).toEqual(['Project A', 'alpha']);
+    expect(w.sessions.longest?.project).toBe('Project A');
+    expect(JSON.stringify(w)).not.toMatch(/home-me|secret-folder/);
+  });
+
+  it('picks the folder name of the earliest event when one folder has two names', () => {
+    // "/home/me/my.app" and "/home/me/my-app" both encode to the same folder.
+    const key = '-home-me-my-app';
+    const events = [prompt(T + MIN, 's1', key, 'my-app'), prompt(T, 's1', key, 'my.app')];
+    const w = aggregate(events, testOptions({ includeNames: true }), noSource);
+    expect(w.projects.top?.[0].name).toBe('my.app');
+    const reversed = aggregate(
+      [...events].reverse(),
+      testOptions({ includeNames: true }),
+      noSource,
+    );
+    expect(reversed.projects.top?.[0].name).toBe('my.app');
   });
 
   it('caps the raw session id that reaches the output', () => {
@@ -235,8 +269,11 @@ describe('aggregate on the synthetic fixture', () => {
     for (const s of ['secret', 'acme', 'side-project', 'github', 'login'])
       expect(hidden).not.toContain(s);
     const shown = await fixtureWrapped({ includeNames: true });
-    expect(shown.projects.top?.map((p) => p.name)).toContain(PROJECT_MAIN);
+    expect(shown.projects.top?.map((p) => p.name)).toEqual(['secret-client-acme', 'side-project']);
+    expect(shown.sessions.longest?.project).toBe('secret-client-acme');
     expect(shown.tools.mcp.names).toEqual(['github']);
+    // The encoded folder holds the whole path, user name included: it never reaches the output.
+    expect(JSON.stringify(shown)).not.toMatch(new RegExp(`${PROJECT_MAIN}|home-user|/home/`));
   });
 
   it('is deterministic and independent of event order', async () => {

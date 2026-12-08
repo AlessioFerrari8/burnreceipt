@@ -34,7 +34,8 @@ function base(session: string, ts: number, sidechain = false): Json {
     isSidechain: sidechain,
     timestamp: iso(ts),
     sessionId: session,
-    // private fields that must never reach the output
+    // private fields that must never reach the output, except the last folder of cwd: that is
+    // the project name, shown only with --include-names
     cwd: '/home/user/secret-client-acme',
     gitBranch: 'feature/secret',
     version: '2.1.296', // any Claude Code version string; the value is not parsed
@@ -244,9 +245,12 @@ function subagentLines(): Json[] {
   ];
 }
 
+/** The lines of a session started in another folder: every line records that cwd. */
+const startedIn = (cwd: string, lines: Json[]): Json[] => lines.map((l) => ({ ...l, cwd }));
+
 function sideSessionLines(): Json[] {
   const S = 's2';
-  return [
+  return startedIn('/home/user/side-project', [
     userPrompt(S, T2, 'yes'),
     ...assistantLines({
       session: S,
@@ -257,11 +261,11 @@ function sideSessionLines(): Json[] {
       blocks: [text('Sure.')],
     }),
     userPrompt(S, T2 + sec(120), [{ type: 'text', text: 'thank you' }]),
-  ];
+  ]);
 }
 
 function oldSessionLines(): Json[] {
-  return [
+  return startedIn('/home/user/old-project', [
     userPrompt('s3', OLD, 'continue'),
     ...assistantLines({
       session: 's3',
@@ -271,7 +275,7 @@ function oldSessionLines(): Json[] {
       usage: { input: 1, output: 999 },
       blocks: [text('ok')],
     }),
-  ];
+  ]);
 }
 
 export interface FixtureFiles {
