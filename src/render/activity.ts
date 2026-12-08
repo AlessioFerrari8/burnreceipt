@@ -4,7 +4,7 @@
  * Why: the receipt answers "how much"; this card answers "when". heatmapRows()
  * is pure so the calendar math is tested without rendering.
  */
-import { APP_NAME } from '../constants';
+import { APP_NAME, NPX_COMMAND } from '../constants';
 import { formatDuration } from '../format';
 import { addDays, WEEKDAY_NAMES, weekdayOfDate } from '../time';
 import type { Wrapped } from '../types';
@@ -261,7 +261,7 @@ export function activityCard(w: Wrapped): SatoriNode {
         { fontFamily: FONTS.display, fontWeight: 700, fontSize: 40, color: COLORS.textOnDark },
         APP_NAME,
       ),
-      h('div', {}, `npx ${APP_NAME}`),
+      h('div', {}, NPX_COMMAND),
     ),
   );
 }

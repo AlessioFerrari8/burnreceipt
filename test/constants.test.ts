@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { APP_NAME, VERSION } from '../src/constants';
+import { APP_NAME, PACKAGE_NAME, VERSION } from '../src/constants';
 import { COUNTER_IDS } from '../src/types';
 import { sampleWrapped, zeroWrapped } from './helpers/sample-wrapped';
 
@@ -13,10 +13,11 @@ function listFiles(dir: string): string[] {
 }
 
 describe('constants', () => {
-  it('VERSION and APP_NAME match package.json', () => {
+  it('VERSION, PACKAGE_NAME and the APP_NAME command match package.json', () => {
     const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
     expect(VERSION).toBe(pkg.version);
-    expect(pkg.name).toBe(APP_NAME);
+    expect(pkg.name).toBe(PACKAGE_NAME);
+    expect(Object.keys(pkg.bin)).toEqual([APP_NAME]);
   });
 
   it('the app name appears in src/ only inside constants.ts (spec §3: renaming is a one-file change)', () => {

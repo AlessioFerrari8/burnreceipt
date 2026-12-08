@@ -7,6 +7,10 @@
 
 export const APP_NAME = 'burnreceipt';
 export const APP_TAGLINE = 'your agent month, itemized';
+// The npm package: "burnreceipt" was refused as too close to "burn-receipt". The command it
+// installs is still APP_NAME. Must equal package.json "name" (checked by test/constants.test.ts).
+export const PACKAGE_NAME = `${APP_NAME}-cli`;
+export const NPX_COMMAND = `npx ${PACKAGE_NAME}`;
 export const REPO_URL = 'https://github.com/AlessioFerrari8/burnreceipt';
 // Must equal package.json "version" (checked by test/constants.test.ts).
 export const VERSION = '0.2.0';

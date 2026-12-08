@@ -6,7 +6,7 @@
 
 *The wrapped video, 45 seconds, made with `--demo --year`: sample data, not a real person.*
 
-[![npm](https://img.shields.io/npm/v/burnreceipt)](https://www.npmjs.com/package/burnreceipt)
+[![npm](https://img.shields.io/npm/v/burnreceipt-cli)](https://www.npmjs.com/package/burnreceipt-cli)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![network: none](https://img.shields.io/badge/network-none-brightgreen)](#verify-it-yourself)
 [![CI](https://github.com/AlessioFerrari8/burnreceipt/actions/workflows/ci.yml/badge.svg)](https://github.com/AlessioFerrari8/burnreceipt/actions/workflows/ci.yml)
@@ -18,14 +18,14 @@
 ## Run it
 
 ```sh
-npx burnreceipt
+npx burnreceipt-cli
 ```
 
 To work on the code, run it from a clone instead: `npm ci && npm run build && node dist/cli.mjs`.
 
 Needs Node.js 20 or newer ([nodejs.org](https://nodejs.org)). The native Claude Code installer does not install Node, so you may have to add it. Works with Claude Code; not affiliated with Anthropic.
 
-No transcripts at hand? `npx burnreceipt --demo` renders a receipt from fake data.
+No transcripts at hand? `npx burnreceipt-cli --demo` renders a receipt from fake data.
 
 ## Wrapped video (Claude Code skill)
 
@@ -76,8 +76,8 @@ Raw transcripts can contain secrets (command output, `.env` contents). burnrecei
 ### Verify it yourself
 
 ```sh
-npx burnreceipt --dry-run                         # lists what it would read; opens nothing
-npm install -g burnreceipt
+npx burnreceipt-cli --dry-run                     # lists what it would read; opens nothing
+npm install -g burnreceipt-cli                    # installs the burnreceipt command
 unshare -rn burnreceipt                           # Linux: no network at all, still works
 strace -f -e trace=connect burnreceipt --demo     # Linux: no connect() calls
 ```

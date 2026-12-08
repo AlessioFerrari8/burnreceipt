@@ -5,7 +5,7 @@
  * plain string[] that can be unit-tested without rendering (spec §5.1, §8.3).
  */
 import { createHash } from 'node:crypto';
-import { APP_NAME, APP_TAGLINE, DISCLAIMER, RECEIPT_COLS } from '../constants';
+import { APP_NAME, APP_TAGLINE, DISCLAIMER, NPX_COMMAND, RECEIPT_COLS } from '../constants';
 import {
   formatCount,
   formatDuration,
@@ -160,7 +160,7 @@ export function receiptLines(w: Wrapped, opts: ReceiptOptions): string[] {
   }
   const total = formatUsd(w.cost.totalUsd);
   add(DOUBLE_RULE, `TOTAL${total.padStart(W - 5)}`, DOUBLE_RULE);
-  add(barcodeLine(hash), center('THANK YOU, COME AGAIN'), center(`npx ${APP_NAME}`));
+  add(barcodeLine(hash), center('THANK YOU, COME AGAIN'), center(NPX_COMMAND));
   add(
     center('API-equivalent estimate, not a bill'),
     center(`prices as of ${w.cost.priceTableDate} (approx.)`),
@@ -280,7 +280,7 @@ function footer(): SatoriNode {
       { fontFamily: FONTS.display, fontWeight: 700, fontSize: 40, color: COLORS.textOnDark },
       APP_NAME,
     ),
-    h('div', { fontFamily: FONTS.mono }, `npx ${APP_NAME}`),
+    h('div', { fontFamily: FONTS.mono }, NPX_COMMAND),
   );
 }
 

@@ -24,7 +24,7 @@ Use `~/burnreceipt-wrapped/<label>` unless the user names another folder. Never 
 ## 3. Get the numbers
 
 1. Check `node --version` is 20 or newer.
-2. Run `npx -y burnreceipt@0.2.0 <period flags> --json --include-names > stats.json`.
+2. Run `npx -y burnreceipt-cli@0.2.0 <period flags> --json --include-names > stats.json`.
 3. If it exits 1, show the user the message and stop:
    - "No activity in <Y>": offer another year (the message says what the prompt history covers).
    - A month without transcripts: offer the yearly wrapped (`--year`) instead.
@@ -33,7 +33,7 @@ Use `~/burnreceipt-wrapped/<label>` unless the user names another folder. Never 
 
 ## 4. Get the excerpt
 
-Run `npx -y burnreceipt@0.2.0 <period flags> --highlights --include-names` and read it from stdout. Never save it to disk: it holds the openers of real prompts.
+Run `npx -y burnreceipt-cli@0.2.0 <period flags> --highlights --include-names` and read it from stdout. Never save it to disk: it holds the openers of real prompts.
 
 - It lists the top projects with their first session prompts (`openers`) and the busiest day.
 - If `projects` is empty there is no project story: set `"skip": true` on the `project` scene.
@@ -125,8 +125,8 @@ From the work folder, run `(cd video && HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperf
 
 Still give the user something to share. Run these from the work folder:
 
-- Monthly: `npx -y burnreceipt@0.2.0 --month YYYY-MM --out receipt`.
-- Yearly: `npx -y burnreceipt@0.2.0 --out receipt`, and say the receipt covers the last 30 days (`--year` makes no images).
+- Monthly: `npx -y burnreceipt-cli@0.2.0 --month YYYY-MM --out receipt`.
+- Yearly: `npx -y burnreceipt-cli@0.2.0 --out receipt`, and say the receipt covers the last 30 days (`--year` makes no images).
 - In both cases, offer the HTML preview of the project built in step 8: `(cd video && HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 preview)`. It plays the video in the user's own browser and needs neither Chrome nor FFmpeg, but it needs Node.js 22.19 or newer and Internet, like rendering: with an older Node.js, say the preview needs it too.
 - Say exactly what to install to get the MP4 (step 9).
 
@@ -136,4 +136,4 @@ Reply with:
 
 - the full path of the MP4 (or of the PNG files);
 - two or three lines of the story;
-- a caption ready to post, ending with `npx burnreceipt`.
+- a caption ready to post, ending with `npx burnreceipt-cli`.

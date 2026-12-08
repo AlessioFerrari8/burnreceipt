@@ -17,6 +17,7 @@ import {
   DEFAULT_IDLE_MS,
   DEFAULT_OUT_DIR,
   MAX_DAYS,
+  NPX_COMMAND,
   REPO_URL,
   VERSION,
 } from './constants';
@@ -99,7 +100,7 @@ export const HELP_TEXT = `${APP_NAME} ${VERSION} - ${APP_TAGLINE}
 Reads the Claude Code transcripts on this machine and prints your month as a receipt.
 100% offline: no network, no account, no upload.
 
-Usage: npx ${APP_NAME} [options]
+Usage: ${NPX_COMMAND} [options]
 
 Period (default: last ${DEFAULT_DAYS} days)
   --days <n>           last n days

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APP_NAME } from '../src/constants';
+import { APP_NAME, NPX_COMMAND } from '../src/constants';
 import { renderSvg, svgToPng } from '../src/render/png';
 import {
   barcodeLine,
@@ -76,7 +76,7 @@ describe('receipt lines', () => {
       '"you\'re absolutely right"',
       'API-equivalent estimate, not a bill',
       'prices as of 2026-10-11 (approx.)',
-      `npx ${APP_NAME}`,
+      NPX_COMMAND,
       'Not affiliated with Anthropic.',
     ])
       expect(t).toContain(s);

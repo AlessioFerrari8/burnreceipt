@@ -20,11 +20,15 @@ describe('plugin manifests', () => {
     expect(plugin.version).toBe('0.2.0');
   });
 
-  it('SKILL.md pins burnreceipt to the plugin version and hyperframes to 0.10.20', () => {
-    expect(skill).toContain(`burnreceipt@${plugin.version}`);
+  it('SKILL.md pins the npm package to the plugin version and hyperframes to 0.10.20', () => {
+    // The package is burnreceipt-cli (npm refused "burnreceipt"); every pin must name it.
+    const pkg = JSON.parse(read('package.json'));
+    expect(skill).toContain(`${pkg.name}@${plugin.version}`);
     expect(skill).toContain('hyperframes@0.10.20');
-    const burnVersions = new Set([...skill.matchAll(/burnreceipt@([\w.-]+)/g)].map((m) => m[1]));
-    expect([...burnVersions]).toEqual([plugin.version]);
+    const pins = new Set(
+      [...skill.matchAll(/(burnreceipt[\w-]*)@([\w.-]+)/g)].map((m) => `${m[1]}@${m[2]}`),
+    );
+    expect([...pins]).toEqual([`${pkg.name}@${plugin.version}`]);
     const hfVersions = new Set([...skill.matchAll(/hyperframes@([\w.-]+)/g)].map((m) => m[1]));
     expect([...hfVersions]).toEqual(['0.10.20']);
   });
