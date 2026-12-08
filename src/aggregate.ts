@@ -65,6 +65,21 @@ export function streaks(days: string[], todayKey: string): { longest: number; cu
   return { longest, current: alive ? run : 0 };
 }
 
+/**
+ * Folder key -> name. Two paths can share a folder ("my.app" and "my-app" both encode to
+ * "my-app"): the earliest event wins, then the smaller name, whatever the event order.
+ */
+function folderNamesOf(events: Event[]): Map<string, string> {
+  const best = new Map<string, { name: string; ts: number }>();
+  for (const e of events) {
+    if (!('projectName' in e) || !e.projectName) continue;
+    const prev = best.get(e.project);
+    if (!prev || e.ts < prev.ts || (e.ts === prev.ts && e.projectName < prev.name))
+      best.set(e.project, { name: e.projectName, ts: e.ts });
+  }
+  return new Map([...best].map(([key, { name }]) => [key, name]));
+}
+
 function indexOfMax(xs: number[]): number {
   let best = 0;
   for (let i = 1; i < xs.length; i++) if (xs[i] > xs[best]) best = i;
@@ -180,11 +195,14 @@ export function aggregate(allEvents: Event[], opts: Options, source: SourceStats
     if (acc.project) projectActive.set(acc.project, (projectActive.get(acc.project) ?? 0) + active);
   }
   // Projects are named "Project A, B, ..." by decreasing active time unless the user opts in (stat 12).
+  // Opted in, a project shows its folder name; the folder key holds the whole path, user name
+  // included, so a project whose name no line proved keeps its alias.
   const projectRank = [...projectActive.entries()].sort(
     (a, b) => b[1] - a[1] || byText(a[0], b[0]),
   );
+  const folderNames = opts.includeNames ? folderNamesOf(events) : new Map<string, string>();
   const shownName = new Map(
-    projectRank.map(([name], i) => [name, opts.includeNames ? name : projectAlias(i)]),
+    projectRank.map(([key], i) => [key, folderNames.get(key) ?? projectAlias(i)]),
   );
   // Stat 2: "longest" = most active time, not the widest wall-clock span.
   sessionStats.sort((a, b) => b.activeMs - a.activeMs || byText(a.id, b.id));
@@ -414,7 +432,12 @@ export function aggregate(allEvents: Event[], opts: Options, source: SourceStats
     projects: {
       count: projectActive.size,
       ...(opts.includeNames
-        ? { top: projectRank.slice(0, 5).map(([name, ms]) => ({ name, activeMs: ms })) }
+        ? {
+            top: projectRank.slice(0, 5).map(([key, ms], i) => ({
+              name: shownName.get(key) ?? projectAlias(i),
+              activeMs: ms,
+            })),
+          }
         : {}),
     },
     persona,

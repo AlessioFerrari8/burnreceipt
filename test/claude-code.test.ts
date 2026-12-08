@@ -219,6 +219,44 @@ describe('lineToEvents', () => {
   });
 });
 
+describe('project name', () => {
+  const inFolder = (projectKey: string) => newFileContext(file({ projectKey }));
+  const promptIn = (cwd: string, ts = T) => ({ ...userPrompt('s1', ts, 'fix the bug'), cwd });
+
+  it('is the last folder of the cwd that the project folder encodes', () => {
+    const [p] = lineToEvents(
+      promptIn('/home/user/secret-client-acme'),
+      inFolder('-home-user-secret-client-acme'),
+    );
+    expect(p).toMatchObject({
+      kind: 'prompt',
+      project: '-home-user-secret-client-acme',
+      projectName: 'secret-client-acme',
+    });
+  });
+
+  it('skips a cwd that drifted into a subfolder, and keeps the name once a line proved it', () => {
+    const ctx = inFolder('-home-user-acme');
+    const [drifted] = lineToEvents(promptIn('/home/user/acme/src'), ctx);
+    expect(drifted).not.toHaveProperty('projectName');
+    lineToEvents(promptIn('/home/user/acme', T + 1000), ctx);
+    const [later] = lineToEvents(promptIn('/home/user/acme/src', T + 2000), ctx);
+    expect(later).toMatchObject({ projectName: 'acme' });
+  });
+
+  it('reads Windows paths and cleans control characters out of the name', () => {
+    const [win] = lineToEvents(promptIn('C:\\Users\\me\\My App'), inFolder('C--Users-me-My-App'));
+    expect(win).toMatchObject({ projectName: 'My App' });
+    const [odd] = lineToEvents(promptIn('/srv/my\tapp\u0007'), inFolder('-srv-my-app-'));
+    expect(odd).toMatchObject({ projectName: 'my app' });
+  });
+
+  it('is never another folder: a cwd that does not encode to the folder gives no name', () => {
+    const [p] = lineToEvents(promptIn('/home/user/other'), inFolder('-home-user-acme'));
+    expect(p).not.toHaveProperty('projectName');
+  });
+});
+
 describe('discover', () => {
   it('lists only jsonl under projects/, skipping files older than the period', async () => {
     const root = mkdtempSync(join(tmpdir(), 'br-cc-'));
@@ -263,9 +301,24 @@ describe('read', () => {
     expect(events.filter((e) => e.kind === 'prompt')).toHaveLength(FIXTURE_EXPECTED.prompts);
     expect(events.filter((e) => e.kind === 'tool')).toHaveLength(FIXTURE_EXPECTED.toolCalls);
 
-    // Privacy boundary: apart from the project folder key (anonymized later by aggregate),
-    // nothing from the transcript text, paths, commands or branches survives.
-    const json = JSON.stringify(events, (k, v) => (k === 'project' ? undefined : v));
+    // Every event of a project carries its folder name, the usage emitted at the end of a file too.
+    const names = new Map<string, Set<string>>();
+    for (const e of events) {
+      if (!('project' in e)) continue;
+      const set = names.get(e.kind) ?? new Set<string>();
+      set.add(String(e.projectName));
+      names.set(e.kind, set);
+    }
+    const named = (kind: string) => [...(names.get(kind) ?? [])].sort();
+    expect(named('prompt')).toEqual(['secret-client-acme', 'side-project']);
+    expect(named('usage')).toEqual(['secret-client-acme', 'side-project']);
+    expect(named('tool')).toEqual(['secret-client-acme']); // the side session calls no tool
+
+    // Privacy boundary: apart from the project folder key and name (aliased later by aggregate
+    // unless --include-names), nothing from the transcript text, paths, commands or branches survives.
+    const json = JSON.stringify(events, (k, v) =>
+      k === 'project' || k === 'projectName' ? undefined : v,
+    );
     for (const secret of [
       'secret',
       'login',

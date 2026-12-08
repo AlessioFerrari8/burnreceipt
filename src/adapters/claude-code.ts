@@ -1,13 +1,14 @@
 /**
  * What: the Claude Code adapter: finds transcript files and turns each JSONL line into normalized Events.
  * Why: this file is the privacy boundary (spec §5.3). Prompt text, tool inputs and
- * paths are read here and immediately reduced to numbers, tool names, extensions
- * and short hashes; nothing after this file ever sees transcript text.
+ * paths are read here and immediately reduced to numbers, tool names, extensions,
+ * short hashes and the project's folder name; nothing after this file ever sees transcript text.
  */
 import { createHash } from 'node:crypto';
 import { readdir, stat } from 'node:fs/promises';
 import { basename, join, relative, sep } from 'node:path';
 import { splitLines } from '../jsonl';
+import { projectFolder, projectName } from '../project-name';
 import type {
   AgentAdapter,
   DiscoverOptions,
@@ -91,6 +92,8 @@ export async function discover(opts: DiscoverOptions): Promise<SourceFile[]> {
 
 export interface FileContext {
   project: string;
+  /** Set by the first line whose cwd encodes to the project folder; null until then. */
+  projectName: string | null;
   isSubagent: boolean;
   fallbackSession: string;
   usageById: Map<string, UsageEvent>; // filled per line, emitted at the end of the file
@@ -100,6 +103,7 @@ export interface FileContext {
 export function newFileContext(file: SourceFile): FileContext {
   return {
     project: file.projectKey,
+    projectName: null,
     isSubagent: file.isSubagent,
     fallbackSession: basename(file.path, '.jsonl'),
     usageById: new Map(),
@@ -107,8 +111,27 @@ export function newFileContext(file: SourceFile): FileContext {
   };
 }
 
+/** The project fields of an event: the folder, and its name once a line proved it. */
+function projectOf(ctx: FileContext): { project: string; projectName?: string } {
+  return ctx.projectName === null
+    ? { project: ctx.project }
+    : { project: ctx.project, projectName: ctx.projectName };
+}
+
+/**
+ * The cwd drifts mid-session (research 01 §3.12), so only a cwd that encodes to the project
+ * folder is the project's own; of it, only the last folder is kept.
+ */
+function learnProjectName(line: Obj, ctx: FileContext): void {
+  if (ctx.projectName !== null) return;
+  const cwd = str(line.cwd);
+  if (cwd === undefined || projectFolder(cwd) !== ctx.project) return;
+  ctx.projectName = projectName(cwd) || null;
+}
+
 export function lineToEvents(line: unknown, ctx: FileContext): Event[] {
   if (!isObj(line)) return [];
+  learnProjectName(line, ctx);
   const ts = Date.parse(str(line.timestamp) ?? '');
   if (!Number.isFinite(ts)) return []; // metadata lines (mode, ai-title, snapshots) have no timestamp
   const session = str(line.sessionId) ?? ctx.fallbackSession;
@@ -159,7 +182,7 @@ function assistantEvents(
       kind: 'usage',
       ts,
       session,
-      project: ctx.project,
+      ...projectOf(ctx),
       sidechain,
       id,
       model,
@@ -175,7 +198,7 @@ function assistantEvents(
       const key = `tool:${str(block.id) ?? shortHash(JSON.stringify(block))}`;
       if (ctx.seen.has(key)) continue;
       ctx.seen.add(key);
-      events.push(toolEvent(block, ts, session, ctx.project, sidechain));
+      events.push(toolEvent(block, ts, session, ctx, sidechain));
     } else if (block.type === 'text' && typeof block.text === 'string') {
       // Duplicated lines repeat text blocks too; the hash stays in memory only (plan decision D12).
       const key = `text:${id}:${shortHash(block.text)}`;
@@ -192,7 +215,7 @@ function toolEvent(
   block: Obj,
   ts: number,
   session: string,
-  project: string,
+  ctx: FileContext,
   sidechain: boolean,
 ): ToolEvent {
   const rawName = (str(block.name) ?? 'unknown').slice(0, 64);
@@ -202,7 +225,7 @@ function toolEvent(
     kind: 'tool',
     ts,
     session,
-    project,
+    ...projectOf(ctx),
     sidechain,
     name: rawName === 'Task' ? 'Agent' : rawName,
   };
@@ -283,7 +306,7 @@ function userEvents(
     kind: 'prompt',
     ts,
     session,
-    project: ctx.project,
+    ...projectOf(ctx),
     chars: text.length,
     words: countWords(text),
     counters: countPromptHabits(text),
@@ -306,8 +329,9 @@ export async function* read(file: SourceFile, stats: SourceStats): AsyncGenerato
     }
     yield* lineToEvents(parsed, ctx);
   }
-  // Usage goes last: only at the end of the file do we know the final output_tokens of each message.
-  yield* ctx.usageById.values();
+  // Usage goes last: only at the end of the file do we know the final output_tokens of each
+  // message, and the project name if a later line proved it.
+  for (const usage of ctx.usageById.values()) yield { ...usage, ...projectOf(ctx) };
 }
 
 export const claudeCode: AgentAdapter = {

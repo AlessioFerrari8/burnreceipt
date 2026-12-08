@@ -57,7 +57,7 @@ Then say "make my wrapped" or run `/wrapped`. Your agent runs `burnreceipt --yea
 | Read | Never read |
 |---|---|
 | `~/.claude/projects/**/*.jsonl` (subagent files included), only files modified in the period | `.credentials*`, OAuth tokens, any auth file |
-| Per line: `type`, `timestamp`, `sessionId`, message id, model, token usage, tool names, the extension and line count of edit inputs, `is_error`, filter flags (`isSidechain`, `isMeta`, ...) | Bash commands and output, tool results, thinking blocks, `cwd`, git branch, file names and paths (only an extension and a hash are kept) |
+| Per line: `type`, `timestamp`, `sessionId`, message id, model, token usage, tool names, the extension and line count of edit inputs, `is_error`, filter flags (`isSidechain`, `isMeta`, ...), and the last folder of `cwd` when it is the project's own folder (the project name) | Bash commands and output, tool results, thinking blocks, the rest of `cwd`, git branch, file names and paths (only an extension and a hash are kept) |
 | Text of your prompts and of the replies: **in memory only**, to measure length and count the fixed words in [`src/vocab.ts`](src/vocab.ts), then discarded | `settings*.json`, `.env`, and any other file outside `projects/` except the two below |
 
 Two more files are read, and only for some periods:
@@ -67,7 +67,7 @@ Two more files are read, and only for some periods:
 
 `--highlights` is the one flag that reads the text of your prompts and **prints an excerpt of it** (the first prompts of your top projects and of your busiest day) on stdout, so that your own agent can write the story. Run it by hand to see exactly what the agent gets. Slash commands are skipped everywhere.
 
-On the images, in the terminal and in `--json` there are only numbers, tool names, model families, file extensions and word counters: never prompt text, paths, project names, MCP server names, branches or usernames. Project and MCP server names appear only with `--include-names`. The only output with prompt text is `--highlights`.
+On the images, in the terminal and in `--json` there are only numbers, tool names, model families, file extensions and word counters: never prompt text, paths, project names, MCP server names, branches or usernames. Project and MCP server names appear only with `--include-names`, and a project name is only the last folder of its path. The only output with prompt text is `--highlights`.
 
 Raw transcripts can contain secrets (command output, `.env` contents). burnreceipt never stores transcript text, prints it only with `--highlights`, and writes only inside `--out`.
 

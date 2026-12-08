@@ -36,6 +36,7 @@ Run `npx -y burnreceipt@0.2.0 <period flags> --highlights --include-names` and r
 
 - It lists the top projects with their first session prompts (`openers`) and the busiest day.
 - If `projects` is empty there is no project story: set `"skip": true` on the `project` scene.
+- Its project names are the names in `stats.json`, but it ranks projects by prompts, while the monthly `projects.top` ranks them by active time. The `project` scene shows the first project of `year.projects.top` (yearly) or `projects.top` (monthly): find that one in the excerpt by name, not by position.
 
 ## 5. Ask about project names
 

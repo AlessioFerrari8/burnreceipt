@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_IDLE_MS } from '../src/constants';
 import { buildHighlights, HIGHLIGHTS_MAX_BYTES, SNIPPET_CHARS } from '../src/highlights';
+import { PRICES } from '../src/prices';
 import type { HistoryEntry } from '../src/sources/history';
+import { buildYear } from '../src/year';
 
 const T0 = Date.parse('2026-03-02T09:00:00.000Z');
 const MIN = 60_000;
@@ -86,6 +89,25 @@ describe('buildHighlights', () => {
     expect(buildHighlights(entries, { ...opts, includeNames: true }).projects[0].name).toBe(
       'secret-client',
     );
+  });
+
+  it('cleans a project name exactly like the yearly stats, so the agent can match them', () => {
+    const entries = [e(T0, 'hello there world', 's1', '/home/u/my  odd\tapp\u0007')];
+    const h = buildHighlights(entries, { ...opts, includeNames: true });
+    const y = buildYear({
+      year: 2026,
+      tz: 'UTC',
+      idleMs: DEFAULT_IDLE_MS,
+      includeNames: true,
+      nowMs: Date.parse('2026-12-31T12:00:00Z'),
+      history: entries,
+      cache: null,
+      recent: null,
+      prices: PRICES,
+      warnings: [],
+    });
+    expect(h.projects[0].name).toBe('my odd app');
+    expect(y.projects.top[0].name).toBe('my odd app');
   });
 
   it('strips control characters, placeholders and newlines', () => {

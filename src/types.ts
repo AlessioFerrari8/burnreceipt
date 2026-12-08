@@ -23,12 +23,18 @@ export interface TickEvent {
   ts: number;
   session: string;
 }
+/** The project an event belongs to. */
+export interface ProjectRef {
+  /** The folder under projects/ (the encoded cwd, user name included): groups events, never shown. */
+  project: string;
+  /** Last folder of the session's starting cwd, once a line proved it; shown only with includeNames. */
+  projectName?: string;
+}
 /** One per message id (deduped, the streaming line with the max output_tokens). ts = epoch ms UTC. */
-export interface UsageEvent {
+export interface UsageEvent extends ProjectRef {
   kind: 'usage';
   ts: number;
   session: string;
-  project: string;
   sidechain: boolean;
   id: string;
   model: string;
@@ -39,11 +45,10 @@ export interface UsageEvent {
   cacheRead: number;
 }
 /** name is normalized: Task -> Agent, mcp__server__tool -> 'mcp'. fileKey is a hash, never the path. */
-export interface ToolEvent {
+export interface ToolEvent extends ProjectRef {
   kind: 'tool';
   ts: number;
   session: string;
-  project: string;
   sidechain: boolean;
   name: string;
   mcpServer?: string;
@@ -59,11 +64,10 @@ export interface ToolResultEvent {
   isError: boolean;
 }
 /** A prompt typed by a human (rule in spec §7 stat 10). Only lengths and counters survive. */
-export interface PromptEvent {
+export interface PromptEvent extends ProjectRef {
   kind: 'prompt';
   ts: number;
   session: string;
-  project: string;
   chars: number;
   words: number;
   counters: Counters;
@@ -128,6 +132,7 @@ export interface SourceFile {
   path: string;
   size: number;
   mtimeMs: number;
+  /** The folder under projects/: the encoded cwd the session started in. */
   projectKey: string;
   isSubagent: boolean;
 }
@@ -154,7 +159,7 @@ export interface AgentAdapter {
 
 export interface SessionStats {
   id: string;
-  project: string; // project = alias ("Project A") unless includeNames
+  project: string; // project = alias ("Project A") unless includeNames, then the folder name
   startMs: number;
   endMs: number;
   activeMs: number; // gap-based within the session

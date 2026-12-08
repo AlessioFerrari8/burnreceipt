@@ -32,6 +32,20 @@ describe('demo events', () => {
     for (const e of demoEvents(42, since, until)) expect(e.ts >= since && e.ts < until).toBe(true);
   });
 
+  it('names projects the way real folders are named: an encoded folder key, shown by name', () => {
+    const events = demoEvents(42, since, until);
+    const keys = new Set(events.flatMap((e) => ('project' in e ? [e.project] : [])));
+    expect([...keys].every((k) => k.startsWith('-home-demo-demo-'))).toBe(true);
+    const w = aggregate(
+      events,
+      testOptions({ sinceMs: since, untilMs: until, demo: true, includeNames: true }),
+      noSource,
+    );
+    expect(w.projects.top?.every((p) => /^demo-[a-z]+$/.test(p.name))).toBe(true);
+    expect(w.sessions.longest?.project).toMatch(/^demo-[a-z]+$/);
+    expect(JSON.stringify(w)).not.toContain('home-demo');
+  });
+
   it('produces a believable month', () => {
     const w = aggregate(
       demoEvents(42, since, until),

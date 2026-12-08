@@ -4,6 +4,7 @@
  * with zero private data. Same seed = same events (Math.random cannot be seeded).
  */
 import { DAY_MS } from './constants';
+import { projectFolder } from './project-name';
 import type { HistoryEntry } from './sources/history';
 import type { StatsCache } from './sources/stats-cache';
 import { localParts } from './time';
@@ -42,7 +43,13 @@ const TOOLS = [
   'mcp',
 ];
 const EXTENSIONS = ['ts', 'ts', 'tsx', 'py', 'css', 'md', 'rs'];
-const PROJECTS = ['demo-app', 'demo-api', 'demo-site', 'demo-cli'];
+// Folder keys and names as the adapter gives them for real folders, so the demo goes through
+// the same naming: the key is the encoded path, only the name is ever shown.
+const DEMO_HOME = '/home/demo';
+const PROJECTS = ['demo-app', 'demo-api', 'demo-site', 'demo-cli'].map((projectName) => ({
+  project: projectFolder(`${DEMO_HOME}/${projectName}`),
+  projectName,
+}));
 const HOUR = 3_600_000;
 
 export function demoEvents(seed: number, sinceMs: number, untilMs: number): Event[] {
@@ -59,7 +66,7 @@ export function demoEvents(seed: number, sinceMs: number, untilMs: number): Even
     const sessionsToday = 1 + Math.floor(r() * 4);
     for (let s = 0; s < sessionsToday; s++) {
       const session = `demo-${day}-${s}`;
-      const project = pick(PROJECTS);
+      const { project, projectName } = pick(PROJECTS);
       // Start between 08:00 and 02:00 (next day) so some sessions are late-night.
       let ts = day + (8 + r() * 18) * HOUR;
       const promptCount = 3 + Math.floor(r() * 25);
@@ -79,6 +86,7 @@ export function demoEvents(seed: number, sinceMs: number, untilMs: number): Even
           ts,
           session,
           project,
+          projectName,
           chars,
           words: Math.max(1, Math.round(chars / 5)),
           counters,
@@ -92,6 +100,7 @@ export function demoEvents(seed: number, sinceMs: number, untilMs: number): Even
             ts,
             session,
             project,
+            projectName,
             sidechain,
             id: `demo-msg-${messageNo++}`,
             model: pick(MODELS),
@@ -108,6 +117,7 @@ export function demoEvents(seed: number, sinceMs: number, untilMs: number): Even
             ts,
             session,
             project,
+            projectName,
             sidechain,
             name,
             ...(name === 'mcp' ? { mcpServer: pick(['github', 'linear']) } : {}),
@@ -155,8 +165,9 @@ export function demoYearSources(
 ): DemoYearSources {
   const events = demoEvents(seed, sinceMs, untilMs);
   const prompts = events.filter((e) => e.kind === 'prompt');
+  // history.jsonl holds the path the session started in, the one the folder key encodes.
   const history: HistoryEntry[] = prompts
-    .map((e) => ({ ts: e.ts, project: `/home/demo/${e.project}`, session: e.session }))
+    .map((e) => ({ ts: e.ts, project: `${DEMO_HOME}/${e.projectName}`, session: e.session }))
     .sort((a, b) => a.ts - b.ts);
 
   const dayOf = new Map<number, string>();
