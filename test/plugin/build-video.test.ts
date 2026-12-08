@@ -232,6 +232,16 @@ describe('scene data', () => {
     expect(cells.filter((c: { partial: boolean }) => c.partial)).toHaveLength(1);
   });
 
+  it('names the month on the 1st when the window of a month runs into the next', async () => {
+    const map = await scene(monthStats, 'map', monthStory());
+    const cells = map.weeks.flat().filter((c: { level: number }) => c.level >= 0);
+    // The demo window runs from 11 September to 11 October: two cells read "11".
+    expect(cells[0]).toMatchObject({ day: '11', month: null });
+    const first = cells.find((c: { day: string }) => c.day === '1');
+    expect(first.month).toBe('ott');
+    expect(cells.filter((c: { month: string | null }) => c.month !== null)).toHaveLength(1);
+  });
+
   it('numbers every shown scene for the header', async () => {
     const story = withScene(yearStory(), 'top3', { skip: true });
     expect(await scene(yearStats, 'intro', story)).toMatchObject({ index: 1, total: 10 });
@@ -300,12 +310,15 @@ describe('scene data', () => {
       { label: 'interruptions', value: '2' },
     ]);
     // In a year the counters come from the recent transcripts only: they carry their window.
-    expect(habits.countersRange).toMatch(/^Sep\s11\s.\sOct\s11,\s2026$/);
+    expect(habits.countersRange).toMatch(/^counted\sSep\s11\s.\sOct\s11,\s2026$/);
     expect(habits).toMatchObject({ peak: 15, peakLabel: 'favourite hour' });
-    expect(habits.peakText).toBe(`03:00${NBSP}PM`);
+    // A favourite hour, not a clock: "3 PM" where the language counts in twelve, "15:00" else.
+    expect(habits.peakText).toBe(`3${NBSP}PM`);
 
     const it = await scene(stats, 'habits', yearStory({ lang: 'it' }));
     expect(it.peakLabel).toBe('ora preferita');
+    expect(it.peakText).toBe('15:00');
+    expect(it.countersRange).toMatch(/^contati\s11\sset\s.\s11\sott\s2026$/);
     expect(it.counters[3]).toEqual({ label: 'interruzioni', value: '2' });
 
     delete stats.counters;
@@ -462,6 +475,17 @@ describe('models scene dates the stats cache', () => {
     expect(models.rows).toEqual([]);
     expect(models.since).toBeNull();
     expect(models.price.range).toBe(`data from August${NBSP}11`);
+  });
+
+  it('gives every token row the same precision', async () => {
+    const stats = covered('2026-01-01', '2026-01-01', { exactYearUsd: 99 });
+    stats.year.modelTokens = [
+      { model: 'claude-opus-5-5', family: 'opus', tokens: 1_760_117_740 },
+      { model: 'claude-sonnet-5-5', family: 'sonnet', tokens: 870_013_599 },
+      { model: 'claude-haiku-4-5', family: 'haiku', tokens: 864_793_946 },
+    ];
+    const models = await scene(stats, 'models');
+    expect(models.rows.map((r: Stats) => r.value)).toEqual(['1.76B', '870M', '865M']);
   });
 
   it('writes the date in the language of the story', async () => {
