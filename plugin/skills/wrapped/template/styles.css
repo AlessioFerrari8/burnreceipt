@@ -97,18 +97,44 @@ body {
   height: 1936px;
 }
 
-/* Text column inside the social safe area (x 120-888, y 288-1248 on 1080x1920). */
+/*
+ * Content column, centred in the part of 9:16 the social apps leave clear: about 250 px under the
+ * top and 350 px over the bottom are theirs. Each scene stacks its content in it, centred.
+ */
 .br-stage {
   position: absolute;
   left: 120px;
-  top: 340px;
-  width: 760px;
+  top: 250px;
+  width: 820px;
+  height: 1320px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+/* The receipt header of every sheet: brand on the left, the scene's number on the right. */
+.br-head {
+  position: absolute;
+  left: 120px;
+  top: 150px;
+  width: 820px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-bottom: 18px;
+  border-bottom: 3px dashed currentColor;
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 28px;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .br-title {
   font-family: var(--display);
   font-weight: 700;
-  font-size: 76px;
+  font-size: 84px;
   line-height: 1.02;
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
@@ -117,8 +143,8 @@ body {
 .br-line {
   font-family: var(--mono);
   font-weight: 400;
-  font-size: 34px;
-  line-height: 1.38;
+  font-size: 38px;
+  line-height: 1.36;
   overflow-wrap: anywhere;
 }
 

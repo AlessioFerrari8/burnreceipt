@@ -6,14 +6,38 @@
       inset: 0;
       overflow: hidden;
     }
+    #habits-head {
+      color: var(--paper);
+    }
     #habits-title {
       color: var(--paper);
     }
+    #habits-fav {
+      margin-top: 44px;
+      color: var(--ink);
+    }
+    #habits-fav-label {
+      display: inline-block;
+      padding: 6px 16px 8px;
+      border: 3px solid currentColor;
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 30px;
+      line-height: 1.2;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    #habits-fav-hour {
+      margin-top: 12px;
+      width: 820px;
+      font-size: 150px;
+    }
     #habits-chart {
       position: relative;
-      margin-top: 150px;
-      width: 760px;
-      height: 520px;
+      margin-top: 48px;
+      width: 820px;
+      height: 240px;
       border-bottom: 4px solid var(--paper);
     }
     #habits-bars {
@@ -33,19 +57,9 @@
     .habits-bar.habits-peak {
       background: var(--ink);
     }
-    #habits-peak {
-      position: absolute;
-      top: -84px;
-      font-family: var(--mono);
-      font-weight: 700;
-      font-size: 44px;
-      line-height: 1.2;
-      color: var(--ink);
-      white-space: nowrap;
-    }
     #habits-ticks {
       position: relative;
-      width: 760px;
+      width: 820px;
       height: 40px;
       margin-top: 12px;
     }
@@ -53,13 +67,59 @@
       position: absolute;
       top: 0;
       font-family: var(--mono);
-      font-size: 26px;
+      font-size: 28px;
       line-height: 1.4;
-      color: rgba(244, 241, 232, 0.8);
+      color: var(--paper);
       white-space: nowrap;
     }
+    /* The habit counters of v0.1, as receipt lines. */
+    #habits-counters {
+      margin-top: 44px;
+      border-top: 4px solid var(--ink);
+      padding-top: 8px;
+    }
+    .habits-row {
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+      color: var(--paper);
+    }
+    .habits-label {
+      flex: none;
+      max-width: 620px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: var(--mono);
+      font-size: 34px;
+      line-height: 1.75;
+    }
+    .habits-dots {
+      flex: 1;
+      min-width: 24px;
+      border-bottom: 4px dotted var(--paper);
+      opacity: 0.55;
+      transform: translateY(-12px);
+    }
+    .habits-value {
+      flex: none;
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 52px;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      white-space: nowrap;
+    }
+    #habits-range {
+      margin-top: 6px;
+      font-family: var(--mono);
+      font-size: 28px;
+      line-height: 1.4;
+      color: var(--paper);
+    }
     #habits-line {
-      margin-top: 56px;
+      margin-top: 44px;
       color: var(--paper);
     }
   </style>
@@ -67,13 +127,19 @@
     <div id="habits-under" class="br-under" data-layout-ignore></div>
     <div id="habits-feed" class="br-feed">
       <div id="habits-sheet" class="br-sheet">
+        <div id="habits-head" class="br-head" data-layout-allow-safe-zone><span>burnreceipt</span><span id="habits-head-n"></span></div>
         <div class="br-stage">
           <div id="habits-title" class="br-title">%%TITLE%%</div>
+          <div id="habits-fav">
+            <div id="habits-fav-label"></div>
+            <div id="habits-fav-hour" class="br-hero"></div>
+          </div>
           <div id="habits-chart">
             <div id="habits-bars"></div>
-            <div id="habits-peak"></div>
           </div>
           <div id="habits-ticks"></div>
+          <div id="habits-counters"></div>
+          <div id="habits-range"></div>
           <div id="habits-line" class="br-line">%%LINE%%</div>
         </div>
       </div>
@@ -87,15 +153,18 @@
       const tl = gsap.timeline({ paused: true });
       BR.build("habits", () => {
         const t0 = BR.feed(tl, "habits", data);
+        const headEl = BR.head("habits", data);
         const title = BR.byId("habits-title");
         const line = BR.byId("habits-line");
+        const fav = BR.byId("habits-fav");
         const chart = BR.byId("habits-chart");
         const barsBox = BR.byId("habits-bars");
         const ticks = BR.byId("habits-ticks");
-        const peak = BR.text("habits-peak", data.peakText);
-        BR.fitText(title, 76, 52, 2);
-        BR.fitText(line, 34, 26, 3);
-        const W = 760;
+        const countersBox = BR.byId("habits-counters");
+        const range = BR.byId("habits-range");
+        BR.fitText(title, 84, 56, 2);
+        BR.fitText(line, 38, 28, 3);
+        const W = 820;
         const GAP = 6;
         const barW = (W - GAP * 23) / 24;
         const bars = data.bars.map((v, h) => {
@@ -106,8 +175,8 @@
           return bar;
         });
         if (bars.length === 0) {
-          chart.style.display = "none";
-          ticks.style.display = "none";
+          chart.remove();
+          ticks.remove();
         }
         for (const t of data.ticks) {
           const tick = document.createElement("div");
@@ -120,13 +189,32 @@
           ticks.append(tick);
         }
         if (data.peak >= 0 && data.peakText) {
-          const center = data.peak * (barW + GAP) + barW / 2;
-          const left = Math.min(W - peak.offsetWidth, Math.max(0, center - peak.offsetWidth / 2));
-          peak.style.left = left + "px";
-          peak.style.top = 520 - data.bars[data.peak] * 520 - 72 + "px";
+          BR.text("habits-fav-label", data.peakLabel);
+          const hour = BR.text("habits-fav-hour", data.peakText);
+          BR.fitText(hour, 150, 90, 1);
         } else {
-          peak.style.display = "none";
+          fav.remove();
         }
+        // Counters come only with recent transcripts: without them the scene is hours alone.
+        const rows = data.counters.map((c) => {
+          const row = document.createElement("div");
+          row.className = "habits-row";
+          for (const [cls, text] of [
+            ["habits-label", c.label],
+            ["habits-dots", ""],
+            ["habits-value", c.value],
+          ]) {
+            const span = document.createElement("span");
+            span.className = cls;
+            span.textContent = text;
+            row.append(span);
+          }
+          countersBox.append(row);
+          return row;
+        });
+        if (rows.length === 0) countersBox.remove();
+        if (rows.length > 0 && data.countersRange) range.textContent = data.countersRange;
+        else range.remove();
 
         tl.fromTo(
           title,
@@ -134,28 +222,43 @@
           { opacity: 1, filter: "blur(0px)", duration: 0.18, ease: "power4.out" },
           t0,
         );
-        const stagger = data.duration >= 4 ? 0.035 : 0.02;
+        const stagger = data.duration >= 4 ? 0.03 : 0.018;
         tl.fromTo(
           bars,
           { scaleY: 0 },
           { scaleY: 1, duration: 0.55, ease: "expo.out", stagger },
-          t0 + 0.2,
+          t0 + 0.15,
         );
-        tl.fromTo(ticks, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, t0 + 0.3);
-        const landed = t0 + 0.2 + 23 * stagger + 0.2;
+        tl.fromTo(ticks, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, t0 + 0.25);
+        const landed = t0 + 0.15 + 23 * stagger + 0.1;
         tl.fromTo(
-          peak,
-          { opacity: 0, y: -40 },
+          fav,
+          { opacity: 0, y: 40 },
           { opacity: 1, y: 0, duration: 0.35, ease: "back.out(1.6)" },
-          landed,
+          Math.min(landed, t0 + 0.6),
         );
+        tl.fromTo(
+          countersBox,
+          { borderTopColor: "rgba(23,22,26,0)" },
+          { borderTopColor: "rgba(23,22,26,1)", duration: 0.2, ease: "none" },
+          t0 + 0.5,
+        );
+        rows.forEach((row, i) => {
+          tl.fromTo(
+            row,
+            { clipPath: "inset(0 100% 0 0)" },
+            { clipPath: "inset(0 0% 0 0)", duration: 0.35, ease: "steps(12)" },
+            t0 + 0.6 + i * 0.18,
+          );
+        });
+        tl.fromTo(range, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, t0 + 0.7);
         tl.fromTo(
           line,
           { opacity: 0, filter: "blur(8px)" },
           { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
-          t0 + 0.45,
+          t0 + (data.duration < 4 ? 0.3 : 0.45),
         );
-        BR.leave(tl, [title, chart, ticks, line], data);
+        BR.leave(tl, [headEl, title, fav, chart, ticks, countersBox, range, line], data);
         window.__timelines = window.__timelines || {};
         window.__timelines["habits"] = tl;
       });

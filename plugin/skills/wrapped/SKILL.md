@@ -94,7 +94,7 @@ For a monthly story use the root keys: `activeMs`, `prompts.count`, `sessions.co
 ### Words
 
 - Tell what the user built from the excerpt, but never quote a prompt word for word: paraphrase the openers.
-- Most scenes already show their main figure large (hours, the project's prompts, the receipt rows): the line should add something, not repeat that number.
+- Most scenes already show their main figures large (the hours and their exact and estimated parts, the project's prompts, the favourite hour and the habit counters, the receipt rows): the line should add something, not repeat those numbers.
 - Never write a hidden project name, in any case. A placeholder that points at one is fine.
 
 ## 7. Validate

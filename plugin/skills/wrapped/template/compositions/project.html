@@ -6,22 +6,25 @@
       inset: 0;
       overflow: hidden;
     }
+    #project-head {
+      color: var(--ink-muted);
+    }
     #project-title {
       color: var(--ink-muted);
-      font-size: 52px;
-      margin-bottom: 28px;
+      font-size: 60px;
+      margin-bottom: 32px;
     }
     #project-name {
       color: var(--ink);
-      font-size: 170px;
-      width: 760px;
+      font-size: 220px;
+      width: 820px;
       white-space: normal;
       overflow-wrap: anywhere;
       line-height: 0.95;
     }
     #project-ledger {
-      width: 660px;
-      margin-top: 72px;
+      width: 820px;
+      margin-top: 96px;
       border-top: 4px solid var(--ink);
       padding-top: 20px;
     }
@@ -30,7 +33,7 @@
       align-items: baseline;
       gap: 16px;
       font-family: var(--mono);
-      font-size: 38px;
+      font-size: 44px;
       line-height: 1.6;
       color: var(--ink);
     }
@@ -52,14 +55,81 @@
       font-weight: 700;
       white-space: nowrap;
     }
-    #project-range {
-      margin-top: 8px;
-      font-size: 32px;
-      line-height: 1.5;
+    /* The year as a strip of twelve months, the project's first to last day in ink. */
+    #project-year {
+      margin-top: 88px;
+      width: 820px;
+    }
+    #project-strip {
+      position: relative;
+      height: 64px;
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 4px;
+    }
+    .project-month {
+      border-radius: 4px;
+      background: rgba(23, 22, 26, 0.1);
+    }
+    #project-span {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      border-radius: 6px;
+      background: var(--ink);
+      transform-origin: 0 50%;
+    }
+    #project-ticks {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 4px;
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 28px;
+      line-height: 1.3;
+      text-align: center;
       color: var(--ink-muted);
     }
+    /* A month: the project's share of all the hours, as a filled bar. */
+    #project-share {
+      margin-top: 72px;
+    }
+    #project-share-bar {
+      height: 72px;
+      border: 5px solid var(--ink);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    #project-share-fill {
+      height: 100%;
+      background: var(--ink);
+      transform-origin: 0 50%;
+    }
+    #project-share-text {
+      display: flex;
+      align-items: baseline;
+      gap: 20px;
+      margin-top: 16px;
+      font-family: var(--mono);
+      font-size: 40px;
+      line-height: 1.3;
+      color: var(--ink);
+    }
+    #project-share-value {
+      font-family: var(--display);
+      font-weight: 700;
+      font-size: 120px;
+      line-height: 1;
+      letter-spacing: -0.04em;
+    }
+    #project-range {
+      margin-top: 12px;
+      font-size: 34px;
+      line-height: 1.5;
+      color: var(--ink);
+    }
     #project-line {
-      margin-top: 56px;
+      margin-top: 80px;
       color: var(--ink);
     }
   </style>
@@ -67,10 +137,19 @@
     <div id="project-under" class="br-under" data-layout-ignore></div>
     <div id="project-feed" class="br-feed">
       <div id="project-sheet" class="br-sheet">
+        <div id="project-head" class="br-head" data-layout-allow-safe-zone><span>burnreceipt</span><span id="project-head-n"></span></div>
         <div class="br-stage">
           <div id="project-title" class="br-title">%%TITLE%%</div>
           <div id="project-name" class="br-hero"></div>
           <div id="project-ledger"></div>
+          <div id="project-year">
+            <div id="project-strip"><div id="project-span"></div></div>
+            <div id="project-ticks"></div>
+          </div>
+          <div id="project-share">
+            <div id="project-share-bar"><div id="project-share-fill"></div></div>
+            <div id="project-share-text"><span id="project-share-value"></span><span id="project-share-label"></span></div>
+          </div>
           <div id="project-range" class="br-mono"></div>
           <div id="project-line" class="br-line">%%LINE%%</div>
         </div>
@@ -90,6 +169,36 @@
         const ledger = BR.byId("project-ledger");
         const range = BR.text("project-range", data.range);
         const line = BR.byId("project-line");
+        const headEl = BR.head("project", data);
+        const yearBox = BR.byId("project-year");
+        const spanEl = BR.byId("project-span");
+        if (data.span) {
+          const strip = BR.byId("project-strip");
+          const ticks = BR.byId("project-ticks");
+          for (const t of data.ticks) {
+            const cell = document.createElement("div");
+            cell.className = "project-month";
+            strip.append(cell);
+            const tick = document.createElement("div");
+            tick.textContent = t;
+            ticks.append(tick);
+          }
+          spanEl.style.left = data.span.from * 100 + "%";
+          spanEl.style.width = Math.max(1, (data.span.to - data.span.from) * 100) + "%";
+          strip.append(spanEl);
+        } else {
+          yearBox.remove();
+        }
+        if (!data.range) range.style.display = "none";
+        const share = BR.byId("project-share");
+        const shareFill = BR.byId("project-share-fill");
+        if (data.share) {
+          shareFill.style.width = data.share.value * 100 + "%";
+          BR.text("project-share-value", data.share.text);
+          BR.text("project-share-label", data.share.label);
+        } else {
+          share.remove();
+        }
         // The title is usually the project name itself: then the title is the hero.
         const hero = data.name === null || data.nameIsTitle ? title : name;
         if (hero === title) {
@@ -97,10 +206,10 @@
           title.style.display = "none";
         } else {
           name.textContent = data.name;
-          BR.fitText(title, 52, 36, 2);
+          BR.fitText(title, 60, 40, 2);
         }
-        BR.fitName(name, 170, 110, 64, 3);
-        BR.fitText(line, 34, 26, 3);
+        BR.fitName(name, 220, 120, 72, 3);
+        BR.fitText(line, 38, 28, 3);
         const rows = data.rows.map((r) => {
           const row = document.createElement("div");
           row.className = "project-row";
@@ -147,14 +256,22 @@
           );
         });
         const after = t0 + 0.7 + rows.length * 0.4;
+        if (data.span) {
+          tl.fromTo(yearBox, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, after - 0.3);
+          tl.fromTo(spanEl, { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "expo.out" }, after - 0.15);
+        }
         tl.fromTo(range, { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.out" }, after);
+        if (data.share) {
+          tl.fromTo(share, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, after - 0.3);
+          tl.fromTo(shareFill, { scaleX: 0 }, { scaleX: 1, duration: 0.8, ease: "expo.out" }, after - 0.15);
+        }
         tl.fromTo(
           line,
           { opacity: 0, filter: "blur(8px)" },
           { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
           after + 0.3,
         );
-        BR.leave(tl, [title, name, ledger, range, line], data);
+        BR.leave(tl, [headEl, title, name, ledger, yearBox, share, range, line], data);
         window.__timelines = window.__timelines || {};
         window.__timelines["project"] = tl;
       });

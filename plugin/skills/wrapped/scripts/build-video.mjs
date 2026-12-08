@@ -92,6 +92,24 @@ const LABELS = {
     toolCalls: 'tool calls',
     projects: 'projects',
     tokens: 'tokens',
+    exact: 'exact',
+    longestSession: 'longest session',
+    busiestDay: 'busiest day',
+    perActiveDay: 'per active day',
+    ofTheHours: 'of the hours',
+    future: 'still to come',
+    favouriteHour: 'favourite hour',
+    historyOnly: '{range}: prompts only',
+    historyLegend: 'prompts only, from history',
+    historyPrompts: 'prompts (history only)',
+    counters: {
+      absolutelyRight: '“you’re absolutely right”',
+      continue: '“continue”',
+      thanks: '“thanks”',
+      please: '“please”',
+      interrupt: 'interruptions',
+      yes: '“yes”',
+    },
   },
   it: {
     estimate: 'stima',
@@ -107,8 +125,31 @@ const LABELS = {
     toolCalls: 'tool call',
     projects: 'progetti',
     tokens: 'token',
+    exact: 'esatte',
+    longestSession: 'sessione più lunga',
+    busiestDay: 'giorno più pieno',
+    perActiveDay: 'per giorno attivo',
+    ofTheHours: 'delle ore',
+    future: 'ancora da venire',
+    favouriteHour: 'ora preferita',
+    historyOnly: '{range}: solo prompt',
+    historyLegend: 'solo prompt, dalla history',
+    historyPrompts: 'prompt (solo history)',
+    // The counters match English words only (src/vocab.ts): the quotes stay as counted.
+    counters: {
+      absolutelyRight: '“you’re absolutely right”',
+      continue: '“continue”',
+      thanks: '“thanks”',
+      please: '“please”',
+      interrupt: 'interruzioni',
+      yes: '“yes”',
+    },
   },
 };
+
+/** The habit counters the habits scene shows, funniest first, at most COUNTERS_SHOWN. */
+const COUNTER_ORDER = ['absolutelyRight', 'continue', 'thanks', 'please', 'interrupt', 'yes'];
+const COUNTERS_SHOWN = 4;
 
 const FONT_FACES = [
   ['JetBrains Mono', 400, 'JetBrainsMono-400.woff'],
@@ -330,7 +371,7 @@ function heatWeeks(startDay, endDay, amountOf) {
       else if (v === null) row.push({ level: 0, partial: true, day: Number(day.slice(8)) });
       else {
         row.push({
-          level: v > 0 && max > 0 ? Math.max(1, Math.ceil((v / max) * 4)) : 0,
+          level: heatLevel(v, max),
           day: Number(day.slice(8)),
         });
       }
@@ -338,6 +379,46 @@ function heatWeeks(startDay, endDay, amountOf) {
     weeks.push({ first: w, days: row });
   }
   return weeks;
+}
+
+/** Heat level 0-4 of an amount against the period's maximum. */
+function heatLevel(v, max) {
+  return v > 0 && max > 0 ? Math.max(1, Math.ceil((v / max) * 4)) : 0;
+}
+
+/**
+ * The year as twelve months of heat levels, each with its label and the weekday of its 1st
+ * (Monday = 0). Days after `endDay` have not happened yet: level -2, never an inactive 0.
+ */
+function yearMonths(year, endDay, amountOf, locale) {
+  const jan1 = `${year}-01-01`;
+  const dec31 = `${year}-12-31`;
+  const end = DAY.test(endDay ?? '') && endDay >= jan1 && endDay < dec31 ? endDay : dec31;
+  let max = 0;
+  for (let d = jan1; d <= end; d = addDays(d, 1)) max = Math.max(max, amountOf(d));
+  const months = [];
+  for (let m = 1; m <= 12; m++) {
+    const first = `${year}-${String(m).padStart(2, '0')}-01`;
+    const days = [];
+    for (let d = first; d.slice(0, 7) === first.slice(0, 7); d = addDays(d, 1)) {
+      days.push(d > end ? -2 : heatLevel(amountOf(d), max));
+    }
+    months.push({ label: monthShort(first, locale), lead: weekday(first), days });
+  }
+  return { months, future: end < dec31 };
+}
+
+/** "8–12 Nov: prompts only" when a month counts deleted days from history.jsonl, else null. */
+function historyNote(stats, locale, labels) {
+  const days = stats.prompts?.fromHistoryDays;
+  if (!finite(stats.prompts?.fromHistory) || stats.prompts.fromHistory <= 0) return null;
+  if (!isObject(days) || !DAY.test(days.from ?? '') || !DAY.test(days.to ?? '')) return null;
+  const range = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).formatRange(utcDay(days.from), utcDay(days.to));
+  return labels.historyOnly.replace('{range}', nbsp(range));
 }
 
 function monthShort(day, locale) {
@@ -431,16 +512,51 @@ function receiptRows(stats, period, locale, labels) {
     ? row(`${labels.hours} (${labels.estimate})`, fmt(stats, 'year.activeHours', locale))
     : row(labels.hours, fmt(stats, 'activeMs', locale));
   const tokens = sumTokens(stats, period);
+  const fromHistory =
+    !y && historyNote(stats, locale, labels) !== null
+      ? row(labels.historyPrompts, fmt(stats, 'prompts.fromHistory', locale))
+      : null;
   return [
     hours,
     row(labels.activeDays, fmt(stats, y ? 'year.activeDays' : 'rhythm.activeDays', locale)),
     row(labels.streak, fmt(stats, y ? 'year.longestStreak' : 'rhythm.longestStreak', locale)),
     row(labels.prompts, fmt(stats, y ? 'year.prompts' : 'prompts.count', locale)),
+    fromHistory,
     row(labels.sessions, fmt(stats, y ? 'year.sessions' : 'sessions.count', locale)),
     row(labels.toolCalls, fmt(stats, y ? 'year.toolCalls' : 'tools.total', locale)),
     row(labels.projects, fmt(stats, y ? 'year.projects.count' : 'projects.count', locale)),
     row(labels.tokens, tokens === null ? null : formatValue('tokens', { tokens }, locale)),
   ].filter((r) => r !== null);
+}
+
+/** Habit counters above zero in COUNTER_ORDER, labelled with the counted words. */
+function counterRows(stats, locale, labels) {
+  const c = isObject(stats.counters) ? stats.counters : {};
+  return COUNTER_ORDER.filter((k) => finite(c[k]) && c[k] > 0)
+    .slice(0, COUNTERS_SHOWN)
+    .map((k) => ({ label: labels.counters[k], value: number(c[k], locale) }));
+}
+
+/** The month's top project as a share of all active time, or null without both numbers. */
+function hoursShare(stats, top, locale, labels) {
+  if (!finite(top.activeMs) || !finite(stats.activeMs) || stats.activeMs <= 0) return null;
+  const value = Math.min(1, top.activeMs / stats.activeMs);
+  return { value, text: formatValue('share', { share: value }, locale), label: labels.ofTheHours };
+}
+
+/** Where a project's first and last day fall in its year, as fractions, and the month initials. */
+function yearSpan(year, firstDay, lastDay, locale) {
+  const jan1 = utcDay(`${year}-01-01`);
+  const length = (utcDay(`${year + 1}-01-01`) - jan1) / 86_400_000;
+  const at = (day) => (utcDay(day) - jan1) / 86_400_000;
+  const narrow = new Intl.DateTimeFormat(locale, { month: 'narrow', timeZone: 'UTC' });
+  return {
+    span: {
+      from: Math.max(0, at(firstDay)) / length,
+      to: Math.min(length, at(lastDay) + 1) / length,
+    },
+    ticks: Array.from({ length: 12 }, (_, m) => narrow.format(Date.UTC(year, m, 1))),
+  };
 }
 
 /** Barcode bar widths from a hash of the stats: decoration, the same on every build. */
@@ -469,43 +585,64 @@ function sceneData(id, ctx) {
             timeZone: 'UTC',
           }).format(utcDay(start))
         : '';
-      return { hero, digits: false, since: null };
+      return { hero, digits: false, since: historyNote(stats, locale, labels) };
     }
     case 'hours': {
       if (y) {
         const v = stats.year.activeHours;
         const final = fmt(stats, 'year.activeHours', locale);
+        const total = isObject(v) ? v.exactPart + v.estimatedPart : Number.NaN;
+        const parts =
+          finite(total) && total > 0
+            ? {
+                exact: v.exactPart / total,
+                exactText: fmt(stats, 'year.activeHours.exactPart', locale),
+                exactLabel: labels.exact,
+                estimatedText: fmt(stats, 'year.activeHours.estimatedPart', locale),
+                estimatedLabel: labels.estimate,
+              }
+            : null;
         return {
           count: final && countUp(v.value, final, locale, true),
           stamp: labels.estimate,
+          parts,
+          rows: [],
         };
       }
       const final = fmt(stats, 'activeMs', locale);
-      return { count: final && countUp(stats.activeMs, final, locale, false), stamp: null };
+      const days = stats.rhythm?.activeDays;
+      const perDay =
+        finite(days) && days > 0 && finite(stats.activeMs)
+          ? formatValue('perDayMs', { perDayMs: stats.activeMs / days }, locale)
+          : null;
+      const rows = [
+        { label: labels.activeDays, value: perDay && fmt(stats, 'rhythm.activeDays', locale) },
+        { label: labels.perActiveDay, value: perDay },
+        { label: labels.longestSession, value: fmt(stats, 'sessions.longest.activeMs', locale) },
+      ];
+      return {
+        count: final && countUp(stats.activeMs, final, locale, false),
+        stamp: null,
+        parts: null,
+        rows: rows.filter((r) => r.value !== null),
+      };
     }
     case 'map': {
       if (y) {
-        const year = stats.year.year;
         const days = isObject(stats.year.dayPrompts) ? stats.year.dayPrompts : {};
-        const weeks = heatWeeks(`${year}-01-01`, `${year}-12-31`, (d) =>
-          finite(days[d]) ? days[d] : 0,
+        const { months, future } = yearMonths(
+          stats.year.year,
+          stats.period?.endDay,
+          (d) => (finite(days[d]) ? days[d] : 0),
+          locale,
         );
-        const marks = [];
-        weeks.forEach((w, i) => {
-          const firstOfMonth = w.days.findIndex((_, k) => addDays(w.first, k).endsWith('-01'));
-          if (firstOfMonth >= 0 && addDays(w.first, firstOfMonth).startsWith(String(year))) {
-            marks.push({ week: i, text: monthShort(addDays(w.first, firstOfMonth), locale) });
-          }
-        });
-        return {
-          mode: 'year',
-          weeks: weeks.map((w) => w.days.map((d) => d.level)),
-          marks,
-        };
+        return { mode: 'year', months, future: future ? labels.future : null };
       }
       const startDay = stats.period?.startDay;
       const endDay = stats.period?.endDay;
-      if (!DAY.test(startDay ?? '') || !DAY.test(endDay ?? '')) return { mode: 'month', weeks: [] };
+      if (!DAY.test(startDay ?? '') || !DAY.test(endDay ?? '')) {
+        return { mode: 'month', weeks: [], legend: null };
+      }
       const dayMs = isObject(stats.rhythm?.dayMs) ? stats.rhythm.dayMs : {};
       const partial = stats.prompts?.fromHistoryDays;
       const isPartial = (d) => isObject(partial) && d >= partial.from && d <= partial.to;
@@ -513,8 +650,10 @@ function sceneData(id, ctx) {
         isPartial(d) && !finite(dayMs[d]) ? null : finite(dayMs[d]) ? dayMs[d] : 0,
       );
       const dayLabel = new Intl.NumberFormat(locale);
+      const anyPartial = weeks.some((w) => w.days.some((d) => d.partial === true));
       return {
         mode: 'month',
+        legend: anyPartial ? labels.historyLegend : null,
         weeks: weeks.map((w) =>
           w.days.map((d) => ({
             level: d.level,
@@ -543,6 +682,8 @@ function sceneData(id, ctx) {
         nameIsTitle: ctx.title === top.name,
         rows: rows.filter((r) => r.value !== null),
         range,
+        share: y ? null : hoursShare(stats, top, locale, labels),
+        ...(range ? yearSpan(stats.year.year, top.firstDay, top.lastDay, locale) : { span: null }),
       };
     }
     case 'top3': {
@@ -565,12 +706,14 @@ function sceneData(id, ctx) {
       return {
         session: isObject(s)
           ? {
+              label: labels.longestSession,
               hero: fmt(stats, 'year.longestSession.durationMs', locale),
               date: fmt(stats, 'year.longestSession.date', locale),
             }
           : null,
         day: isObject(b)
           ? {
+              label: labels.busiestDay,
               hero: fmt(stats, 'year.busiestDay.date', locale),
               value: fmt(stats, 'year.busiestDay.prompts', locale),
               unit: labels.prompts,
@@ -590,6 +733,10 @@ function sceneData(id, ctx) {
         bars: values.map((v) => v / max),
         peak,
         peakText: peak >= 0 && values[peak] > 0 ? hourText(peak) : null,
+        peakLabel: labels.favouriteHour,
+        counters: counterRows(stats, locale, labels),
+        // A year takes the counters from the recent transcripts only: they carry that window.
+        countersRange: y ? fmt(stats, 'period.label', locale) : null,
         ticks: [0, 6, 12, 18].map((h) => ({
           hour: h,
           text: tickText.format(Date.UTC(2000, 0, 1, h)),
@@ -638,7 +785,7 @@ function sceneData(id, ctx) {
     case 'receipt':
       return {
         rows: receiptRows(stats, period, locale, labels),
-        since: y ? dataSince(stats, locale, labels) : null,
+        since: y ? dataSince(stats, locale, labels) : historyNote(stats, locale, labels),
         bars: barcode(stats),
       };
     default:
@@ -788,6 +935,8 @@ export async function buildVideo({ story, stats, outDir, audio }) {
     const prev = i === 0 ? null : SCENE_STYLE[scenes[i - 1].id].ground;
     const data = {
       ...sceneData(s.id, { stats: aliased, period, locale, labels, title: s.title }),
+      index: i + 1,
+      total: scenes.length,
       locale,
       duration: s.duration,
       ground: SCENE_STYLE[s.id].ground,
