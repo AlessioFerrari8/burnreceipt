@@ -32,17 +32,17 @@
     {
       "id": "wildest",
       "title": "The marathon",
-      "line": "On {{year.longestSession.date}} one session ran {{year.longestSession.messages}} messages."
+      "line": "{{year.longestSession.messages}} messages without getting up."
     },
     {
       "id": "habits",
       "title": "Creature of habit",
-      "line": "Busiest day: {{year.busiestDay.date}}, with {{year.busiestDay.prompts}} prompts."
+      "line": "Afternoons first, and the nights never really switched off."
     },
     {
       "id": "models",
       "title": "Model of the year",
-      "line": "{{year.modelTokens.0.model}} carried {{year.modelTokens.0.tokens}} tokens."
+      "line": "One model did half the work; the other two split the rest."
     },
     {
       "id": "persona",
