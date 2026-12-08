@@ -42,6 +42,8 @@ Run `npx -y burnreceipt@0.2.0 <period flags> --highlights --include-names` and r
 
 Show the user the names in `year.projects.top` (yearly) or `projects.top` (monthly) from `stats.json`, and say they will appear in the video. Ask which ones to hide. Put those names, exactly as written in `stats.json`, in `hiddenProjects` (at most 5). Do not run the CLI again: the video turns hidden names into aliases.
 
+A project named `~` is the user's home folder: sessions started there, not one repository. If it is the first project, the scene already shows `~` large: give it a title that says what it is (for example "Home base"), not the bare `~` again.
+
 ## 6. Write `story.json`
 
 Write it in the user's language (the language they talk to you in). Start from `<skill dir>/story.example.json`.
