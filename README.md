@@ -36,9 +36,9 @@ A Claude Code plugin that turns your year (or one month) into a vertical video. 
 /plugin install burnreceipt@burnreceipt
 ```
 
-On Claude Code 2.1.275 or newer, one line also works: `/plugin install burnreceipt --marketplace AlessioFerrari8/burnreceipt`.
+From a terminal, one line also works: `claude plugin install burnreceipt --marketplace AlessioFerrari8/burnreceipt`.
 
-Then say "make my wrapped" or run `/wrapped`. Your agent runs `burnreceipt --year` for the numbers, reads a short excerpt of your prompts with `--highlights`, writes the story, and renders a 1080x1920 MP4 with [HyperFrames](https://github.com/heygen-com/hyperframes).
+Then say "make my wrapped" or run `/burnreceipt:wrapped`. Your agent runs `burnreceipt --year` for the numbers, reads a short excerpt of your prompts with `--highlights`, writes the story, and renders a 1080x1920 MP4 with [HyperFrames](https://github.com/heygen-com/hyperframes).
 
 - **Numbers are computed offline; the story is written by your own agent.** The excerpt goes through the model you already use in Claude Code. The skill never saves it to disk, and it never types a number itself: every figure comes from the offline run.
 - **To render you need** Node.js 22.19 or newer, Chrome (`npx hyperframes browser ensure` installs it), and FFmpeg with FFprobe. Rendering needs Internet: `npx` downloads HyperFrames 0.10.20 and the video loads GSAP from jsDelivr. burnreceipt itself stays offline.
