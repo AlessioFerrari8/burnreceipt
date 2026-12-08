@@ -6,6 +6,9 @@
       inset: 0;
       overflow: hidden;
     }
+    #models-head {
+      color: var(--ink);
+    }
     #models-title {
       color: var(--ink);
     }
@@ -14,11 +17,11 @@
       color: var(--ink);
     }
     #models-list {
-      width: 660px;
-      margin-top: 72px;
+      width: 820px;
+      margin-top: 80px;
       display: flex;
       flex-direction: column;
-      gap: 40px;
+      gap: 48px;
     }
     .models-head {
       display: flex;
@@ -29,7 +32,7 @@
     .models-name {
       min-width: 0;
       font-family: var(--mono);
-      font-size: 32px;
+      font-size: 36px;
       line-height: 1.3;
       color: var(--ink);
       white-space: nowrap;
@@ -40,53 +43,54 @@
       flex: none;
       font-family: var(--display);
       font-weight: 700;
-      font-size: 84px;
+      font-size: 130px;
       line-height: 1;
       letter-spacing: -0.04em;
       color: var(--ink);
     }
     .models-bar {
-      margin-top: 10px;
-      height: 18px;
+      margin-top: 12px;
+      height: 28px;
       border-radius: 3px;
       background: var(--ink);
       transform-origin: 0 50%;
     }
     .models-item + .models-item .models-value {
-      font-size: 56px;
+      font-size: 76px;
     }
     .models-item + .models-item .models-bar {
       opacity: 0.45;
     }
     #models-since {
       margin-top: 28px;
-      font-size: 28px;
+      font-size: 30px;
       line-height: 1.35;
       color: var(--ink);
     }
     #models-price {
-      display: inline-block;
-      margin-top: 80px;
-      padding: 40px 44px 44px;
+      align-self: flex-start;
+      margin-top: 88px;
+      padding: 48px 56px 56px;
       background: var(--paper);
       color: var(--ink);
     }
     #models-price-value {
       font-family: var(--display);
       font-weight: 700;
-      font-size: 96px;
+      font-size: 150px;
       line-height: 1;
       letter-spacing: -0.04em;
     }
     #models-price-note {
-      margin-top: 14px;
+      margin-top: 16px;
       font-family: var(--mono);
-      font-size: 28px;
+      font-weight: 700;
+      font-size: 32px;
       line-height: 1.35;
     }
     #models-price-range {
       font-family: var(--mono);
-      font-size: 28px;
+      font-size: 30px;
       line-height: 1.35;
       color: var(--ink-muted);
     }
@@ -95,6 +99,7 @@
     <div id="models-under" class="br-under" data-layout-ignore></div>
     <div id="models-feed" class="br-feed">
       <div id="models-sheet" class="br-sheet">
+        <div id="models-head" class="br-head" data-layout-allow-safe-zone><span>burnreceipt</span><span id="models-head-n"></span></div>
         <div class="br-stage">
           <div id="models-title" class="br-title">%%TITLE%%</div>
           <div id="models-line" class="br-line">%%LINE%%</div>
@@ -122,8 +127,9 @@
         const list = BR.byId("models-list");
         const since = BR.text("models-since", data.since);
         const price = BR.byId("models-price");
-        BR.fitText(title, 76, 52, 2);
-        BR.fitText(line, 34, 26, 3);
+        const headEl = BR.head("models", data);
+        BR.fitText(title, 84, 56, 2);
+        BR.fitText(line, 38, 28, 3);
         if (!data.since) since.style.display = "none";
         const items = data.rows.map((r) => {
           const item = document.createElement("div");
@@ -148,6 +154,7 @@
           BR.text("models-price-value", data.price.value);
           BR.text("models-price-note", data.price.note);
           BR.text("models-price-range", data.price.range);
+          if (!data.price.range) BR.byId("models-price-range").style.display = "none";
           BR.tear(price, 12, true, true);
         } else {
           price.style.display = "none";
@@ -180,7 +187,7 @@
             t0 + 0.6 + items.length * 0.18,
           );
         }
-        BR.leave(tl, [title, line, list, since, price], data);
+        BR.leave(tl, [headEl, title, line, list, since, price], data);
         window.__timelines = window.__timelines || {};
         window.__timelines["models"] = tl;
       });

@@ -6,29 +6,42 @@
       inset: 0;
       overflow: hidden;
     }
+    #persona-head {
+      color: var(--muted-on-dark);
+    }
     #persona-title {
       color: var(--accent-from);
-      font-size: 56px;
-      margin-bottom: 56px;
+      font-size: 64px;
+      margin-bottom: 64px;
     }
     #persona-card {
-      width: 700px;
-      padding: 80px 60px 88px;
+      position: relative;
+      width: 820px;
+      padding: 104px 72px 112px;
       background: var(--paper);
       color: var(--ink);
       transform-origin: 50% 100%;
     }
     #persona-name {
-      width: 580px;
-      font-size: 128px;
+      width: 676px;
+      font-size: 170px;
       white-space: normal;
       overflow-wrap: anywhere;
       line-height: 0.95;
       color: var(--ink);
     }
     #persona-rule {
-      margin: 48px 0 40px;
+      margin: 56px 0 44px;
       border-top: 4px dashed var(--ink-muted);
+    }
+    #persona-bars {
+      display: flex;
+      justify-content: space-between;
+      height: 72px;
+      margin-top: 56px;
+    }
+    .persona-bar {
+      background: var(--ink);
     }
     #persona-line {
       color: var(--ink);
@@ -38,12 +51,14 @@
     <div id="persona-under" class="br-under" data-layout-ignore></div>
     <div id="persona-feed" class="br-feed">
       <div id="persona-sheet" class="br-sheet">
+        <div id="persona-head" class="br-head" data-layout-allow-safe-zone><span>burnreceipt</span><span id="persona-head-n"></span></div>
         <div class="br-stage">
           <div id="persona-title" class="br-title">%%TITLE%%</div>
           <div id="persona-card">
             <div id="persona-name" class="br-hero"></div>
             <div id="persona-rule"></div>
             <div id="persona-line" class="br-line">%%LINE%%</div>
+            <div id="persona-bars" data-layout-ignore></div>
           </div>
         </div>
       </div>
@@ -64,9 +79,18 @@
         // The title is usually {{persona.title}}: then the card says it once.
         if (data.titleIsPersona) title.style.display = "none";
         else BR.fitText(title, 56, 40, 2);
-        BR.fitName(name, 128, 96, 60, 3);
-        BR.fitText(line, 34, 26, 4);
-        BR.tear(card, 16, true, true);
+        const headEl = BR.head("persona", data);
+        BR.fitName(name, 170, 110, 64, 3);
+        BR.fitText(line, 40, 28, 4);
+        const barsBox = BR.byId("persona-bars");
+        const rand = BR.random(name.textContent.length * 97 + 13);
+        for (let i = 0; i < 46; i++) {
+          const bar = document.createElement("span");
+          bar.className = "persona-bar";
+          bar.style.width = 3 + Math.floor(rand() * 4) * 3 + "px";
+          barsBox.append(bar);
+        }
+        BR.tear(card, 18, true, true);
 
         tl.fromTo(
           title,
@@ -86,7 +110,7 @@
           { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
           t0 + 0.8,
         );
-        BR.leave(tl, [title, card], data);
+        BR.leave(tl, [headEl, title, card], data);
         window.__timelines = window.__timelines || {};
         window.__timelines["persona"] = tl;
       });

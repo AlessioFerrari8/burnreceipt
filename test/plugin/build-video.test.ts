@@ -102,6 +102,15 @@ function resolvedStory(dir: string): { lang: string; scenes: Stats[] } {
   return JSON.parse(read(dir, 'story.json'));
 }
 
+/** The data a build injects into one scene (a yearly build unless another story is given). */
+async function scene(stats: Stats, id: string, story = yearStory()): Promise<Stats> {
+  const dir = outDir();
+  await buildVideo({ story, stats, outDir: dir });
+  const html = read(dir, 'compositions', `${id}.html`);
+  const json = new RegExp(`<script type="application/json" id="${id}-data">(.*?)</script>`, 's');
+  return JSON.parse(json.exec(html)?.[1] ?? 'null');
+}
+
 describe('scene durations', () => {
   it('match the plan: 45 s for a year, 23 s for a month', () => {
     expect(Object.values(SCENE_SECONDS).reduce((a, b) => a + b, 0)).toBe(45);
@@ -222,18 +231,168 @@ describe('scene data', () => {
     expect(cells[0]).toMatchObject({ partial: true, level: 0 });
     expect(cells.filter((c: { partial: boolean }) => c.partial)).toHaveLength(1);
   });
+
+  it('numbers every shown scene for the header', async () => {
+    const story = withScene(yearStory(), 'top3', { skip: true });
+    expect(await scene(yearStats, 'intro', story)).toMatchObject({ index: 1, total: 10 });
+    expect(await scene(yearStats, 'wildest', story)).toMatchObject({ index: 5, total: 10 });
+    expect(await scene(yearStats, 'receipt', story)).toMatchObject({ index: 10, total: 10 });
+  });
+
+  it('lays the year out month by month and marks the days after the last one as future', async () => {
+    const stats = clone(yearStats);
+    stats.period.endDay = '2026-10-11';
+    stats.year.dayPrompts = { '2026-01-01': 4, '2026-10-11': 8 };
+    const map = await scene(stats, 'map');
+    expect(map.mode).toBe('year');
+    expect(map.months).toHaveLength(12);
+    expect(map.months.map((m: Stats) => m.days.length)).toEqual([
+      31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
+    ]);
+    // 1 January 2026 is a Thursday: three empty cells before it, Monday first.
+    expect(map.months[0]).toMatchObject({ label: 'Jan', lead: 3 });
+    expect(map.months[0].days[0]).toBe(2);
+    expect(map.months[9].days[10]).toBe(4);
+    expect(map.months[9].days[11]).toBe(-2);
+    expect(map.months[11].days.every((l: number) => l === -2)).toBe(true);
+    const before = map.months.flatMap((m: Stats) => m.days).slice(0, 284);
+    expect(before.every((l: number) => l >= 0)).toBe(true);
+    expect(map.future).toBe('still to come');
+
+    stats.period.endDay = '2026-12-31';
+    const past = await scene(stats, 'map');
+    expect(past.months.flatMap((m: Stats) => m.days).every((l: number) => l >= 0)).toBe(true);
+    expect(past.future).toBeNull();
+  });
+
+  it('splits the yearly hours into their exact and estimated parts', async () => {
+    const stats = clone(yearStats);
+    stats.year.activeHours = { value: 412, estimated: true, exactPart: 40, estimatedPart: 372 };
+    expect((await scene(stats, 'hours')).parts).toEqual({
+      exact: 40 / 412,
+      exactText: `40${NBSP}h`,
+      exactLabel: 'exact',
+      estimatedText: `≈${NBSP}372${NBSP}h`,
+      estimatedLabel: 'estimate',
+    });
+    const it = await scene(stats, 'hours', yearStory({ lang: 'it' }));
+    expect(it.parts).toMatchObject({ exactLabel: 'esatte', estimatedLabel: 'stima' });
+    expect((await scene(monthStats, 'hours', monthStory())).parts).toBeNull();
+  });
+
+  it('gives the habits scene the counters and the favourite hour', async () => {
+    const stats = clone(yearStats);
+    stats.counters = {
+      continue: 12,
+      yes: 3,
+      please: 0,
+      thanks: 5,
+      interrupt: 2,
+      absolutelyRight: 7,
+    };
+    stats.period.label = '2026-09-11 .. 2026-10-11';
+    stats.year.hourPrompts = Array.from({ length: 24 }, (_, h) => (h === 15 ? 9 : 1));
+    const habits = await scene(stats, 'habits');
+    expect(habits.counters).toEqual([
+      { label: '“you’re absolutely right”', value: '7' },
+      { label: '“continue”', value: '12' },
+      { label: '“thanks”', value: '5' },
+      { label: 'interruptions', value: '2' },
+    ]);
+    // In a year the counters come from the recent transcripts only: they carry their window.
+    expect(habits.countersRange).toMatch(/^Sep\s11\s.\sOct\s11,\s2026$/);
+    expect(habits).toMatchObject({ peak: 15, peakLabel: 'favourite hour' });
+    expect(habits.peakText).toBe(`03:00${NBSP}PM`);
+
+    const it = await scene(stats, 'habits', yearStory({ lang: 'it' }));
+    expect(it.peakLabel).toBe('ora preferita');
+    expect(it.counters[3]).toEqual({ label: 'interruzioni', value: '2' });
+
+    delete stats.counters;
+    expect((await scene(stats, 'habits')).counters).toEqual([]);
+    const month = await scene(monthStats, 'habits', monthStory());
+    expect(month.countersRange).toBeNull();
+    expect(month.counters.length).toBeGreaterThan(0);
+  });
+
+  it('shows the deleted days of a month in the intro, the map legend and the receipt', async () => {
+    const stats = clone(monthStats);
+    const from = stats.period.startDay;
+    const to = new Date(Date.parse(`${from}T00:00:00Z`) + 2 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    for (const d of [from, to]) delete stats.rhythm.dayMs[d];
+    stats.prompts.fromHistory = 57;
+    stats.prompts.fromHistoryDays = { from, to };
+    const range = new Intl.DateTimeFormat('it', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+      .formatRange(Date.parse(`${from}T00:00:00Z`), Date.parse(`${to}T00:00:00Z`))
+      .replace(/\s/g, NBSP);
+    const note = `${range}: solo prompt`;
+    expect((await scene(stats, 'intro', monthStory())).since).toBe(note);
+    expect((await scene(stats, 'map', monthStory())).legend).toBe('solo prompt, dalla history');
+    const receipt = await scene(stats, 'receipt', monthStory());
+    expect(receipt.since).toBe(note);
+    const prompts = receipt.rows.findIndex((r: Stats) => r.label === 'prompt');
+    expect(receipt.rows[prompts + 1]).toEqual({ label: 'prompt (solo history)', value: '57' });
+
+    expect((await scene(monthStats, 'intro', monthStory())).since).toBeNull();
+    expect((await scene(monthStats, 'map', monthStory())).legend).toBeNull();
+    const plain = await scene(monthStats, 'receipt', monthStory());
+    expect(plain.since).toBeNull();
+    expect(plain.rows.map((r: Stats) => r.label)).not.toContain('prompt (solo history)');
+  });
+
+  it('names the two records of the wildest scene', async () => {
+    const wildest = await scene(yearStats, 'wildest');
+    expect(wildest.session.label).toBe('longest session');
+    expect(wildest.day.label).toBe('busiest day');
+    const it = await scene(yearStats, 'wildest', yearStory({ lang: 'it' }));
+    expect([it.session.label, it.day.label]).toEqual(['sessione più lunga', 'giorno più pieno']);
+  });
+
+  it('backs the hours of a month with their days and longest session', async () => {
+    const stats = clone(monthStats);
+    stats.activeMs = 30 * 3_600_000;
+    stats.rhythm.activeDays = 12;
+    stats.sessions.longest.activeMs = 90 * 60_000;
+    const story = { ...monthStory(), lang: 'en' };
+    expect((await scene(stats, 'hours', story)).rows).toEqual([
+      { label: 'active days', value: '12' },
+      { label: 'per active day', value: `2.5${NBSP}h` },
+      { label: 'longest session', value: `1.5${NBSP}h` },
+    ]);
+    delete stats.sessions.longest;
+    stats.rhythm.activeDays = 0;
+    expect((await scene(stats, 'hours', story)).rows).toEqual([]);
+    expect((await scene(yearStats, 'hours')).rows).toEqual([]);
+  });
+
+  it('gives the project of a month its share of the hours', async () => {
+    const stats = clone(monthStats);
+    stats.activeMs = 40 * 3_600_000;
+    stats.projects.top[0].activeMs = 10 * 3_600_000;
+    const story = { ...monthStory(), lang: 'en' };
+    expect((await scene(stats, 'project', story)).share).toEqual({
+      value: 0.25,
+      text: '25%',
+      label: 'of the hours',
+    });
+    const it = await scene(stats, 'project', monthStory());
+    expect(it.share.label).toBe('delle ore');
+    expect((await scene(yearStats, 'project')).share).toBeNull();
+  });
+
+  it('places the top project on the calendar of the year', async () => {
+    const stats = clone(yearStats);
+    Object.assign(stats.year.projects.top[0], { firstDay: '2026-01-01', lastDay: '2026-07-02' });
+    const project = await scene(stats, 'project');
+    expect(project.span).toEqual({ from: 0, to: 183 / 365 });
+    expect(project.ticks).toEqual(['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D']);
+    expect((await scene(monthStats, 'project', monthStory())).span).toBeNull();
+  });
 });
 
 describe('models scene dates the stats cache', () => {
-  /** The data a yearly build injects into one scene. */
-  async function scene(stats: Stats, id: string, story = yearStory()): Promise<Stats> {
-    const dir = outDir();
-    await buildVideo({ story, stats, outDir: dir });
-    const html = read(dir, 'compositions', `${id}.html`);
-    const json = new RegExp(`<script type="application/json" id="${id}-data">(.*?)</script>`, 's');
-    return JSON.parse(json.exec(html)?.[1] ?? 'null');
-  }
-
   /** Stats whose history, stats cache and transcripts start on the given days. */
   function covered(history: string, cache: string | null, cost: Stats): Stats {
     const stats = clone(yearStats);

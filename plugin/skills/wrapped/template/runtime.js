@@ -98,6 +98,13 @@ const BR = (() => {
     return 0.3;
   }
 
+  /** Fills the sheet's header: the scene's number out of the scenes shown, "03 / 11". */
+  function head(prefix, data) {
+    const pad = (n) => String(n).padStart(2, '0');
+    text(`${prefix}-head-n`, `${pad(data.index)} / ${pad(data.total)}`);
+    return byId(`${prefix}-head`);
+  }
+
   /** Content leaves in the last 0.25 s so the cut lands on a bare sheet of the scene's colour. */
   function leave(tl, targets, data) {
     tl.to(
@@ -174,6 +181,7 @@ const BR = (() => {
     fitName,
     tear,
     feed,
+    head,
     leave,
     counter,
     random,

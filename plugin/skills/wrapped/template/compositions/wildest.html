@@ -6,35 +6,53 @@
       inset: 0;
       overflow: hidden;
     }
+    #wildest-head {
+      color: var(--muted-on-dark);
+    }
     #wildest-title {
       color: var(--paper);
     }
     .wildest-exhibit {
-      margin-top: 64px;
+      margin-top: 72px;
+    }
+    .wildest-label {
+      display: inline-block;
+      padding: 6px 16px 8px;
+      border: 3px solid currentColor;
+      border-radius: 8px;
+      font-family: var(--mono);
+      font-weight: 700;
+      font-size: 30px;
+      line-height: 1.2;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
     }
     .wildest-hero {
-      width: 760px;
-      font-size: 200px;
+      width: 820px;
+      margin-top: 24px;
+      font-size: 280px;
     }
-    #wildest-session .wildest-hero {
+    #wildest-session {
       color: var(--accent-from);
     }
-    #wildest-day .wildest-hero {
+    #wildest-day {
       color: var(--accent-to);
-      font-size: 150px;
+    }
+    #wildest-day .wildest-hero {
+      font-size: 190px;
     }
     .wildest-sub {
       margin-top: 18px;
-      font-size: 34px;
+      font-size: 38px;
       line-height: 1.4;
       color: var(--muted-on-dark);
     }
     #wildest-cut {
-      margin-top: 64px;
+      margin-top: 72px;
       border-top: 4px dashed rgba(244, 241, 232, 0.35);
     }
     #wildest-line {
-      margin-top: 64px;
+      margin-top: 72px;
       color: var(--paper);
     }
   </style>
@@ -42,14 +60,17 @@
     <div id="wildest-under" class="br-under" data-layout-ignore></div>
     <div id="wildest-feed" class="br-feed">
       <div id="wildest-sheet" class="br-sheet">
+        <div id="wildest-head" class="br-head" data-layout-allow-safe-zone><span>burnreceipt</span><span id="wildest-head-n"></span></div>
         <div class="br-stage">
           <div id="wildest-title" class="br-title">%%TITLE%%</div>
           <div id="wildest-session" class="wildest-exhibit">
+            <div id="wildest-session-label" class="wildest-label"></div>
             <div id="wildest-session-hero" class="br-hero wildest-hero"></div>
             <div id="wildest-session-sub" class="br-mono wildest-sub"></div>
           </div>
           <div id="wildest-cut"></div>
           <div id="wildest-day" class="wildest-exhibit">
+            <div id="wildest-day-label" class="wildest-label"></div>
             <div id="wildest-day-hero" class="br-hero wildest-hero"></div>
             <div id="wildest-day-sub" class="br-mono wildest-sub"></div>
           </div>
@@ -69,15 +90,17 @@
         const title = BR.byId("wildest-title");
         const line = BR.byId("wildest-line");
         const cut = BR.byId("wildest-cut");
-        BR.fitText(title, 76, 52, 2);
-        BR.fitText(line, 34, 26, 3);
+        const headEl = BR.head("wildest", data);
+        BR.fitText(title, 84, 56, 2);
+        BR.fitText(line, 38, 28, 3);
         const exhibits = [];
-        const show = (key, hero, sub, max) => {
+        const show = (key, label, hero, sub, max) => {
           const box = BR.byId("wildest-" + key);
           if (!hero) {
             box.style.display = "none";
             return;
           }
+          BR.text("wildest-" + key + "-label", label);
           const h = BR.text("wildest-" + key + "-hero", hero);
           BR.text("wildest-" + key + "-sub", sub);
           BR.fitText(h, max, 80, 1);
@@ -85,8 +108,8 @@
         };
         const s = data.session;
         const d = data.day;
-        show("session", s && s.hero, s && s.date, 200);
-        show("day", d && d.hero, d && d.value ? d.value + "\u00a0" + d.unit : "", 150);
+        show("session", s && s.label, s && s.hero, s && s.date, 280);
+        show("day", d && d.label, d && d.hero, d && d.value ? d.value + "\u00a0" + d.unit : "", 190);
         if (exhibits.length < 2) cut.style.display = "none";
 
         tl.fromTo(
@@ -116,7 +139,7 @@
           { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power4.out" },
           t0 + 0.3 + exhibits.length * 0.45,
         );
-        BR.leave(tl, [title, cut, ...exhibits, line], data);
+        BR.leave(tl, [headEl, title, cut, ...exhibits, line], data);
         window.__timelines = window.__timelines || {};
         window.__timelines["wildest"] = tl;
       });
