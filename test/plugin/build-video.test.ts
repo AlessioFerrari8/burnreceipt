@@ -841,6 +841,12 @@ describe('template', () => {
     }
   });
 
+  it('a scene taller than its stage grows down, never up over the header', () => {
+    const css = read(TEMPLATE, 'styles.css');
+    const stage = /\.br-stage \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(stage).toMatch(/justify-content: safe center;/);
+  });
+
   it('uses the colors of src/render/theme.ts', () => {
     // Compared without case or spaces: the formatter writes #0d0b1a and rgba(255, 255, 255, 0.07).
     const squash = (v: string) => v.toLowerCase().replace(/\s+/g, '');
