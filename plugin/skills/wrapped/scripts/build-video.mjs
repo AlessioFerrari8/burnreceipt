@@ -96,6 +96,8 @@ const LABELS = {
   it: {
     estimate: 'stima',
     dataSince: 'dati dal {date}',
+    /** "dall’1", "dall’8", "dall’11": the article elides before a vowel sound. */
+    dataSinceElided: 'dati dall’{date}',
     apiEquivalent: 'equivalente API',
     hours: 'ore',
     activeDays: 'giorni attivi',
@@ -399,7 +401,9 @@ function startDay(stats) {
 }
 
 function sinceLabel(day, locale, labels) {
-  return labels.dataSince.replace('{date}', nbsp(formatDay(day, locale)));
+  const elide = labels.dataSinceElided && [1, 8, 11].includes(Number(day.slice(8, 10)));
+  const template = elide ? labels.dataSinceElided : labels.dataSince;
+  return template.replace('{date}', nbsp(formatDay(day, locale)));
 }
 
 /** First day of data when it falls after 1 January: the year is only partly covered. */
