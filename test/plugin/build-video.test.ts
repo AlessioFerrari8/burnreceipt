@@ -312,6 +312,17 @@ describe('models scene dates the stats cache', () => {
     expect(models.price.range).toBe(`dati dal 12${NBSP}agosto`);
   });
 
+  it.each([
+    ['2026-08-01', `dati dall’1${NBSP}agosto`],
+    ['2026-08-08', `dati dall’8${NBSP}agosto`],
+    ['2026-08-11', `dati dall’11${NBSP}agosto`],
+    ['2026-08-18', `dati dal 18${NBSP}agosto`],
+  ])('elides the Italian article before %s', async (cacheStart, expected) => {
+    const stats = covered('2026-04-25', cacheStart, { exactYearUsd: 99 });
+    const models = await scene(stats, 'models', yearStory({ lang: 'it' }));
+    expect(models.since).toBe(expected);
+  });
+
   it('the template shows the date under the token rows, and nothing when there is none', () => {
     const html = read(join(TEMPLATE, 'compositions'), 'models.html');
     expect(html).toMatch(/<div id="models-list"><\/div>\s*<div id="models-since" class="br-mono">/);
