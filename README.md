@@ -67,7 +67,7 @@ Two more files are read, and only for some periods:
 
 `--highlights` is the one flag that reads the text of your prompts and **prints an excerpt of it** (the first prompts of your top projects and of your busiest day) on stdout, so that your own agent can write the story. Run it by hand to see exactly what the agent gets. Slash commands are skipped everywhere.
 
-On the images, in the terminal and in `--json` there are only numbers, tool names, model families, file extensions and word counters: never prompt text, paths, project names, MCP server names, branches or usernames. Project and MCP server names appear only with `--include-names`, and a project name is only the last folder of its path. The only output with prompt text is `--highlights`.
+On the images, in the terminal and in `--json` there are only numbers, tool names, model families, file extensions and word counters: never prompt text, paths, project names, MCP server names, branches or usernames. Project and MCP server names appear only with `--include-names`, and a project name is only the last folder of its path (a home folder shows as `~`, never as your username). The only output with prompt text is `--highlights`.
 
 Raw transcripts can contain secrets (command output, `.env` contents). burnreceipt never stores transcript text, prints it only with `--highlights`, and writes only inside `--out`.
 
