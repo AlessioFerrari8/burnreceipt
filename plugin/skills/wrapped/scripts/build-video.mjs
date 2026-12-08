@@ -100,6 +100,7 @@ const LABELS = {
     future: 'still to come',
     favouriteHour: 'favourite hour',
     historyOnly: '{range}: prompts only',
+    countedIn: 'counted {range}',
     historyLegend: 'prompts only, from history',
     historyPrompts: 'prompts (history only)',
     counters: {
@@ -133,6 +134,7 @@ const LABELS = {
     future: 'ancora da venire',
     favouriteHour: 'ora preferita',
     historyOnly: '{range}: solo prompt',
+    countedIn: 'contati {range}',
     historyLegend: 'solo prompt, dalla history',
     historyPrompts: 'prompt (solo history)',
     // The counters match English words only (src/vocab.ts): the quotes stay as counted.
@@ -368,11 +370,13 @@ function heatWeeks(startDay, endDay, amountOf) {
       const day = addDays(w, i);
       const v = amountOf(day);
       if (day < startDay || day > endDay) row.push({ level: -1 });
-      else if (v === null) row.push({ level: 0, partial: true, day: Number(day.slice(8)) });
+      else if (v === null)
+        row.push({ level: 0, partial: true, day: Number(day.slice(8)), date: day });
       else {
         row.push({
           level: heatLevel(v, max),
           day: Number(day.slice(8)),
+          date: day,
         });
       }
     }
@@ -530,6 +534,10 @@ function receiptRows(stats, period, locale, labels) {
 }
 
 /** Habit counters above zero in COUNTER_ORDER, labelled with the counted words. */
+function countedIn(range, labels) {
+  return range === null ? null : labels.countedIn.replace('{range}', range);
+}
+
 function counterRows(stats, locale, labels) {
   const c = isObject(stats.counters) ? stats.counters : {};
   return COUNTER_ORDER.filter((k) => finite(c[k]) && c[k] > 0)
@@ -659,6 +667,8 @@ function sceneData(id, ctx) {
             level: d.level,
             partial: d.partial === true,
             day: d.day === undefined ? '' : dayLabel.format(d.day),
+            // A rolling window shows two days with the same number: the 1st names its month.
+            month: d.day === 1 && d.date !== startDay ? monthShort(d.date, locale) : null,
           })),
         ),
       };
@@ -726,8 +736,13 @@ function sceneData(id, ctx) {
       const values =
         Array.isArray(hours) && hours.length === 24 ? hours.map((v) => (finite(v) ? v : 0)) : [];
       const peak = values.length > 0 ? values.indexOf(Math.max(...values)) : -1;
-      const hourText = (h) => formatValue('busiestHour', { busiestHour: h }, locale);
       const tickText = new Intl.DateTimeFormat(locale, { hour: 'numeric', timeZone: 'UTC' });
+      // A favourite hour, not a clock: "3 PM" in twelve-hour languages, "15:00" in the others.
+      const twelve = /^h1[12]$/.test(tickText.resolvedOptions().hourCycle ?? '');
+      const peakFormat = twelve
+        ? tickText
+        : new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+      const hourText = (h) => nbsp(peakFormat.format(Date.UTC(2000, 0, 1, h)));
       const max = Math.max(1, ...values);
       return {
         bars: values.map((v) => v / max),
@@ -736,7 +751,7 @@ function sceneData(id, ctx) {
         peakLabel: labels.favouriteHour,
         counters: counterRows(stats, locale, labels),
         // A year takes the counters from the recent transcripts only: they carry that window.
-        countersRange: y ? fmt(stats, 'period.label', locale) : null,
+        countersRange: y ? countedIn(fmt(stats, 'period.label', locale), labels) : null,
         ticks: [0, 6, 12, 18].map((h) => ({
           hour: h,
           text: tickText.format(Date.UTC(2000, 0, 1, h)),
@@ -764,9 +779,12 @@ function sceneData(id, ctx) {
         };
       }
       return {
-        rows: list.map((m, i) => ({
+        rows: list.map((m) => ({
           name: String(m.model ?? m.family ?? ''),
-          value: fmt(stats, `year.modelTokens.${i}.tokens`, locale) ?? '',
+          // Three significant digits on every row, so "870M" never sits by "864.8M".
+          value: finite(m.tokens)
+            ? nbsp(number(m.tokens, locale, { notation: 'compact', maximumSignificantDigits: 3 }))
+            : '',
           share: finite(m.tokens) ? m.tokens / max : 0,
         })),
         since: list.length > 0 ? cacheDay : null,

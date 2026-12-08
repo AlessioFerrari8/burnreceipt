@@ -68,10 +68,19 @@
     .map-day.map-out {
       background: transparent;
     }
+    /* History-only days have prompts, rebuilt from history.jsonl: hatched like the estimated
+       hours, never the dashed outline that means "not yet". */
     .map-day.map-partial,
     .map-key.map-key-partial {
-      background: transparent;
-      border: 3px dashed var(--muted-on-dark);
+      border: none;
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(161, 161, 196, 0.36) 0 4px,
+        rgba(255, 255, 255, 0.06) 4px 16px
+      );
+    }
+    .map-day.map-partial .map-num {
+      opacity: 1;
     }
     .map-num {
       position: absolute;
@@ -82,6 +91,7 @@
       line-height: 1.2;
       color: var(--paper);
       opacity: 0.75;
+      white-space: pre-line;
     }
     #map-legend {
       display: flex;
@@ -168,7 +178,7 @@
             if (d.level >= 0) {
               const num = document.createElement("div");
               num.className = "map-num";
-              num.textContent = d.day;
+              num.textContent = d.month ? `${d.day}\n${d.month}` : d.day;
               cell.append(num);
             }
             cell.dataset.c = heat(Math.max(0, d.level));
@@ -210,7 +220,8 @@
         );
         tl.fromTo(board, { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, t0 + 0.1);
         // The year fills month by month, the month week by week, like lines out of a printer.
-        const span = Math.min(2.0, data.duration - t0 - 1.1);
+        // Quick enough that the full map holds for a second before the scene leaves.
+        const span = Math.min(1.3, data.duration - t0 - 1.6);
         const step = span / Math.max(1, rows.length);
         rows.forEach((cells, i) => {
           if (cells.length === 0) return;
