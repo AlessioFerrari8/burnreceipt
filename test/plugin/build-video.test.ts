@@ -224,6 +224,102 @@ describe('scene data', () => {
   });
 });
 
+describe('models scene dates the stats cache', () => {
+  /** The data a yearly build injects into one scene. */
+  async function scene(stats: Stats, id: string, story = yearStory()): Promise<Stats> {
+    const dir = outDir();
+    await buildVideo({ story, stats, outDir: dir });
+    const html = read(dir, 'compositions', `${id}.html`);
+    const json = new RegExp(`<script type="application/json" id="${id}-data">(.*?)</script>`, 's');
+    return JSON.parse(json.exec(html)?.[1] ?? 'null');
+  }
+
+  /** Stats whose history, stats cache and transcripts start on the given days. */
+  function covered(history: string, cache: string | null, cost: Stats): Stats {
+    const stats = clone(yearStats);
+    stats.year.coverage = {
+      history: { from: history, to: '2026-10-11' },
+      statsCache: cache === null ? null : { from: cache, to: '2026-10-10' },
+      transcripts: { from: '2026-10-01', to: '2026-10-11' },
+    };
+    stats.year.modelTokens = [{ model: 'claude-opus-5-5', family: 'opus', tokens: 1_000_000 }];
+    stats.year.cost = { exactYearUsd: null, recentUsd: null, recentLabel: null, ...cost };
+    return stats;
+  }
+
+  it('gives the exact cost and the tokens the day the cache starts (spec §4 example)', async () => {
+    // History from 25 April, cache from 11 August: the intro says "data from April 25", but the
+    // tokens and the exact cost only cover the cache.
+    const stats = covered('2026-04-25', '2026-08-11', { exactYearUsd: 1234.4 });
+    expect((await scene(stats, 'intro')).since).toBe(`data from April${NBSP}25`);
+    const models = await scene(stats, 'models');
+    expect(models.since).toBe(`data from August${NBSP}11`);
+    expect(models.price).toEqual({
+      value: '$1,234',
+      note: 'API-equivalent',
+      range: `data from August${NBSP}11`,
+    });
+  });
+
+  it('dates the cache even when the rest of the year is covered from 1 January', async () => {
+    const stats = covered('2026-01-01', '2026-08-11', { exactYearUsd: 99 });
+    expect((await scene(stats, 'intro')).since).toBeNull();
+    const models = await scene(stats, 'models');
+    expect(models.since).toBe(`data from August${NBSP}11`);
+    expect(models.price.range).toBe(`data from August${NBSP}11`);
+  });
+
+  it('adds no date when the intro already gives the day the cache starts', async () => {
+    const stats = covered('2026-08-11', '2026-08-11', { exactYearUsd: 99 });
+    expect((await scene(stats, 'intro')).since).toBe(`data from August${NBSP}11`);
+    const models = await scene(stats, 'models');
+    expect(models.since).toBeNull();
+    expect(models.price.range).toBeNull();
+  });
+
+  it('keeps the recent window as the range of the recent cost', async () => {
+    const stats = covered('2026-01-01', '2026-01-01', {
+      recentUsd: 12.5,
+      recentLabel: '2026-09-11 .. 2026-10-10',
+    });
+    const models = await scene(stats, 'models');
+    expect(models.since).toBeNull();
+    expect(models.price.value).toBe('$12.50');
+    expect(models.price.range).toMatch(/^Sep\s11\s.\sOct\s10,\s2026$/);
+  });
+
+  it('dates nothing without a cache', async () => {
+    const stats = covered('2026-04-25', null, { recentUsd: 12.5, recentLabel: null });
+    stats.year.modelTokens = [];
+    const story = withScene(yearStory(), 'models', { line: 'No tokens to show.' });
+    expect((await scene(stats, 'models', story)).since).toBeNull();
+  });
+
+  it('dates the cost alone when there is no token row to date', async () => {
+    const stats = covered('2026-04-25', '2026-08-11', { exactYearUsd: 99 });
+    stats.year.modelTokens = [];
+    const story = withScene(yearStory(), 'models', { line: 'No tokens to show.' });
+    const models = await scene(stats, 'models', story);
+    expect(models.rows).toEqual([]);
+    expect(models.since).toBeNull();
+    expect(models.price.range).toBe(`data from August${NBSP}11`);
+  });
+
+  it('writes the date in the language of the story', async () => {
+    const stats = covered('2026-04-25', '2026-08-12', { exactYearUsd: 99 });
+    const models = await scene(stats, 'models', yearStory({ lang: 'it' }));
+    expect(models.since).toBe(`dati dal 12${NBSP}agosto`);
+    expect(models.price.range).toBe(`dati dal 12${NBSP}agosto`);
+  });
+
+  it('the template shows the date under the token rows, and nothing when there is none', () => {
+    const html = read(join(TEMPLATE, 'compositions'), 'models.html');
+    expect(html).toMatch(/<div id="models-list"><\/div>\s*<div id="models-since" class="br-mono">/);
+    expect(html).toContain('BR.text("models-since", data.since)');
+    expect(html).toMatch(/if \(!data\.since\) since\.style\.display = "none";/);
+  });
+});
+
 describe('audio', () => {
   it('audio option copies the file and adds an <audio> clip trimmed to the duration', async () => {
     const src = join(tmpDir('br-audio-'), 'My Song "<x>".mp3');

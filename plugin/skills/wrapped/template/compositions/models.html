@@ -58,6 +58,12 @@
     .models-item + .models-item .models-bar {
       opacity: 0.45;
     }
+    #models-since {
+      margin-top: 28px;
+      font-size: 28px;
+      line-height: 1.35;
+      color: var(--ink);
+    }
     #models-price {
       display: inline-block;
       margin-top: 80px;
@@ -80,7 +86,7 @@
     }
     #models-price-range {
       font-family: var(--mono);
-      font-size: 24px;
+      font-size: 28px;
       line-height: 1.35;
       color: var(--ink-muted);
     }
@@ -93,6 +99,7 @@
           <div id="models-title" class="br-title">%%TITLE%%</div>
           <div id="models-line" class="br-line">%%LINE%%</div>
           <div id="models-list"></div>
+          <div id="models-since" class="br-mono"></div>
           <div id="models-price">
             <div id="models-price-value"></div>
             <div id="models-price-note"></div>
@@ -113,9 +120,11 @@
         const title = BR.byId("models-title");
         const line = BR.byId("models-line");
         const list = BR.byId("models-list");
+        const since = BR.text("models-since", data.since);
         const price = BR.byId("models-price");
         BR.fitText(title, 76, 52, 2);
         BR.fitText(line, 34, 26, 3);
+        if (!data.since) since.style.display = "none";
         const items = data.rows.map((r) => {
           const item = document.createElement("div");
           item.className = "models-item";
@@ -155,6 +164,14 @@
           tl.fromTo(head, { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, at);
           tl.fromTo(bar, { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: "expo.out" }, at + 0.05);
         });
+        if (data.since) {
+          tl.fromTo(
+            since,
+            { opacity: 0 },
+            { opacity: 1, duration: 0.3, ease: "power2.out" },
+            t0 + 0.5 + items.length * 0.18,
+          );
+        }
         if (data.price) {
           tl.fromTo(
             price,
@@ -163,7 +180,7 @@
             t0 + 0.6 + items.length * 0.18,
           );
         }
-        BR.leave(tl, [title, line, list, price], data);
+        BR.leave(tl, [title, line, list, since, price], data);
         window.__timelines = window.__timelines || {};
         window.__timelines["models"] = tl;
       });
