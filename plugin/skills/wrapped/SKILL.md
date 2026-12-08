@@ -1,6 +1,6 @@
 ---
 name: wrapped
-description: Turn the user's Claude Code history into a short "wrapped" video (yearly or monthly) - numbers computed offline by burnreceipt, story written by you, rendered with HyperFrames. Use when the user asks for a wrapped or a recap of their coding-agent year or month, e.g. "wrapped", "my year with Claude", "Claude Code wrapped", "wrapped 2026", "fammi il wrapped", "wrapped di novembre", /wrapped.
+description: Turn the user's Claude Code history into a short "wrapped" video (yearly or monthly) - numbers computed offline by burnreceipt, story written by you, rendered with HyperFrames. Use when the user asks for a wrapped or a recap of their coding-agent year or month, e.g. "wrapped", "my year with Claude", "Claude Code wrapped", "wrapped 2026", "fammi il wrapped", "wrapped di novembre", /burnreceipt:wrapped.
 ---
 
 # Wrapped
@@ -29,6 +29,7 @@ Use `~/burnreceipt-wrapped/<label>` unless the user names another folder. Never 
    - "No activity in <Y>": offer another year (the message says what the prompt history covers).
    - A month without transcripts: offer the yearly wrapped (`--year`) instead.
 4. Read the `warning:` lines on stderr and tell the user, in one or two sentences, what the data covers and what is missing.
+5. Yearly only: if `year.prompts` is 0, the prompt history is missing and only the stats cache counted. Leave out the `hours`, `map` and `persona` scenes, which would show zeros, and say why.
 
 ## 4. Get the excerpt
 
