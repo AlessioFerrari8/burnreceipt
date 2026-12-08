@@ -96,7 +96,11 @@ For a monthly story use the root keys: `activeMs`, `prompts.count`, `sessions.co
 
 Run `node "<skill dir>/scripts/validate-story.mjs" story.json stats.json`. Fix every error it prints and run it again until it prints `ok`.
 
-## 8. Check the renderer
+## 8. Build the video project
+
+Run `node "<skill dir>/scripts/build-video.mjs" story.json stats.json video`, adding `--audio <file>` only when the user gives you an audio file of their own (the video is silent by default). It prints `{"dir": "...", "durationS": N}`. It needs neither Chrome nor FFmpeg: always run it, because the `video` folder is also the HTML preview of step 11.
+
+## 9. Check the renderer
 
 1. `node --version` must be 22.19 or newer.
 2. Run `HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 doctor --json` and read `.ok` (it always exits 0). Optional checks (`optional: true`, such as `Version`, whisper-cpp, Kokoro, MusicGen) can fail without making `.ok` false: ignore them.
@@ -108,10 +112,6 @@ Rendering needs Internet: `npx` downloads HyperFrames and the video loads GSAP f
 
 If the renderer cannot be fixed now, go to step 11.
 
-## 9. Build the video project
-
-Run `node "<skill dir>/scripts/build-video.mjs" story.json stats.json video`, adding `--audio <file>` only when the user gives you an audio file of their own (the video is silent by default). It prints `{"dir": "...", "durationS": N}`.
-
 ## 10. Render
 
 From the work folder, run `(cd video && HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 render --quality delivery -o ../wrapped-<label>.mp4)`. The subshell keeps the work folder as the current directory. It can take minutes: use a long timeout (up to 10 minutes), or run it in the background with a log and wait for `Render complete` or `Render failed`.
@@ -122,8 +122,8 @@ Still give the user something to share. Run these from the work folder:
 
 - Monthly: `npx -y burnreceipt@0.2.0 --month YYYY-MM --out receipt`.
 - Yearly: `npx -y burnreceipt@0.2.0 --out receipt`, and say the receipt covers the last 30 days (`--year` makes no images).
-- In both cases, if step 9 ran, offer the HTML preview: `(cd video && HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 preview)`.
-- Say exactly what to install to get the MP4 (step 8).
+- In both cases, offer the HTML preview of the project built in step 8: `(cd video && HYPERFRAMES_NO_TELEMETRY=1 npx -y hyperframes@0.10.20 preview)`. It plays the video in the user's own browser and needs neither Chrome nor FFmpeg, but it needs Node.js 22.19 or newer and Internet, like rendering: with an older Node.js, say the preview needs it too.
+- Say exactly what to install to get the MP4 (step 9).
 
 ## 12. Answer
 
