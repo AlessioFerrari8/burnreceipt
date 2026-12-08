@@ -38,6 +38,11 @@ export const PLACEHOLDER = new RegExp(`\\{\\{(${SEGMENT}(?:\\.${SEGMENT})*)\\}\\
 const FORBIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u;
 const DIGIT = /\p{N}/u;
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+/**
+ * Project names at the root of a yearly export. The root is the recent window: these names are
+ * not year.projects.top, the list the user confirmed and hiddenProjects is checked against.
+ */
+const RECENT_PROJECT_NAME = /^(?:projects\.top\.\d+\.name|sessions\.longest\.project)$/;
 
 const isObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -68,13 +73,19 @@ function projectNames(stats, period) {
   return top.filter((p) => isObject(p) && typeof p.name === 'string').map((p) => p.name);
 }
 
-function checkText(label, field, text, stats, hidden, errors) {
+function checkText(label, field, text, stats, period, hidden, errors) {
   if (FORBIDDEN.test(text)) {
     errors.push(`${label}.${field}: control or bidi characters are not allowed`);
   }
   let placeholders = 0;
   for (const [whole, path] of text.matchAll(PLACEHOLDER)) {
     placeholders++;
+    if (period === 'year' && RECENT_PROJECT_NAME.test(path)) {
+      errors.push(
+        `${label}.${field}: ${whole} is a project of the recent window; in a yearly story use {{year.projects.top.N.name}}`,
+      );
+      continue;
+    }
     const value = lookup(stats, path);
     if (!printable(value)) {
       const why = value === undefined ? 'does not exist' : `is ${describe(value)}`;
@@ -205,7 +216,7 @@ function checkScenes(scenes, period, stats, hidden, errors) {
       if (field === 'title' && text.trim() === '') {
         errors.push(`${label}.title: must not be empty`);
       }
-      checkText(label, field, text, stats, hidden, errors);
+      checkText(label, field, text, stats, period, hidden, errors);
     }
   });
   const missing = expected.filter((id) => !seen.includes(id));

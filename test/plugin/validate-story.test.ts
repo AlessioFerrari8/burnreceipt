@@ -301,6 +301,24 @@ describe('validateStory', () => {
     expect(errorsOf(dup, monthStats)).toContain('hiddenProjects: duplicate "demo-app"');
   });
 
+  it('a yearly story names projects only through year.projects.top', () => {
+    // The root keys of a yearly export are the recent window: its project names are not the
+    // list the user confirmed, so hiddenProjects is not checked against them.
+    const yearRoot = yearStats as { projects: { top: unknown[] }; sessions: { longest: unknown } };
+    expect(yearRoot.projects.top.length).toBeGreaterThan(0);
+    expect(yearRoot.sessions.longest).not.toBeNull();
+    for (const path of ['projects.top.0.name', 'projects.top.1.name', 'sessions.longest.project']) {
+      const story = withScene(exampleStory(), 'note', { line: `Most of it: {{${path}}}.` });
+      expect(errorsOf(story)).toEqual([
+        `note.line: {{${path}}} is a project of the recent window; in a yearly story use {{year.projects.top.N.name}}`,
+      ]);
+    }
+    // Numbers of the root keys stay allowed, and a monthly story names projects from the root.
+    const count = withScene(exampleStory(), 'note', { line: 'Lately {{projects.count}}.' });
+    expect(errorsOf(count)).toEqual([]);
+    expect(errorsOf(monthStory(), monthStats)).toEqual([]);
+  });
+
   it('never throws on garbage and collects every error', () => {
     expect(validateStory(null, yearStats)).toEqual({
       ok: false,

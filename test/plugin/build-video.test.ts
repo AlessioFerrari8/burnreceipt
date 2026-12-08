@@ -390,6 +390,27 @@ describe('privacy and escaping', () => {
     expect(resolvedStory(dir).scenes.find((s) => s.id === 'project')?.title).toBe('Project B');
   });
 
+  it('a hidden yearly project leaves no trace in any file, root keys included', async () => {
+    // A yearly export repeats project names at its root (the recent window): those go too.
+    const name = 'secret-client-acme';
+    expect(yearStats.year.projects.top.map((p: { name: string }) => p.name)).toEqual([name]);
+    expect(yearStats.projects.top.map((p: { name: string }) => p.name)).toContain(name);
+    expect(yearStats.sessions.longest.project).toBe(name);
+    const dir = outDir();
+    await buildVideo({
+      story: yearStory({ hiddenProjects: [name] }),
+      stats: yearStats,
+      outDir: dir,
+    });
+    for (const f of walk(dir)) {
+      expect(readFileSync(f, 'utf8').toLowerCase()).not.toContain(name);
+    }
+    const written = JSON.parse(read(dir, 'stats.json'));
+    expect(written.year.projects.top[0].name).toBe('Project A');
+    expect(written.projects.top[0].name).toBe('Project A');
+    expect(written.sessions.longest.project).toBe('Project A');
+  });
+
   it('only a whole value equal to a hidden name is aliased', async () => {
     const stats = clone(yearStats);
     stats.year.projects.top = [
