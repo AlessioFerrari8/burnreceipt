@@ -80,6 +80,8 @@ Useful keys for a yearly story. The `year.*` and `period.*` keys always exist, b
 | persona | `year.persona.title`, `year.persona.reason` |
 | receipt | `year.prompts`, `year.sessions` (may be null), `year.toolCalls` (may be null), `year.messages` (may be null) |
 
+The tokens and `year.cost.exactYearUsd` cover only the days of the stats cache, from `year.coverage.statsCache.from`: when that day is after 1 January, do not call them the year's (the models scene prints the day).
+
 In a yearly `stats.json`, `period.*` describes the recent window of the root keys (`counters.*`, `cost.*`), not the year: for the year use `year.year`. Name projects only through `year.projects.top.N.name`, the list the user confirmed: the validator refuses `projects.top.N.name` and `sessions.longest.project` in a yearly story.
 
 For a monthly story use the root keys: `activeMs`, `prompts.count`, `sessions.count`, `projects.top.0.name`, `persona.title`, `persona.reason`, `period.label`, `counters.*`.

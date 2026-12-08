@@ -380,16 +380,41 @@ function sumTokens(stats, period) {
   return values.length > 0 ? values.reduce((a, b) => a + b, 0) : null;
 }
 
-/** First day of data when it falls after 1 January: the year is only partly covered. */
-function dataSince(stats, locale, labels) {
-  const c = stats.year?.coverage;
-  if (!isObject(c)) return null;
+/** The first day a source covers, from a year.coverage range. */
+function fromDay(range) {
+  return isObject(range) && typeof range.from === 'string' && DAY.test(range.from)
+    ? range.from
+    : null;
+}
+
+/** The first day the intro and the receipt give: the oldest source, never before 1 January. */
+function startDay(stats) {
+  const c = isObject(stats.year?.coverage) ? stats.year.coverage : {};
   const days = [c.history, c.statsCache, c.transcripts]
-    .map((r) => (isObject(r) && typeof r.from === 'string' && DAY.test(r.from) ? r.from : null))
+    .map(fromDay)
     .filter((d) => d !== null)
     .sort();
-  if (days.length === 0 || days[0] <= `${stats.year.year}-01-01`) return null;
-  return labels.dataSince.replace('{date}', nbsp(formatDay(days[0], locale)));
+  const jan1 = `${stats.year.year}-01-01`;
+  return days.length > 0 && days[0] > jan1 ? days[0] : jan1;
+}
+
+function sinceLabel(day, locale, labels) {
+  return labels.dataSince.replace('{date}', nbsp(formatDay(day, locale)));
+}
+
+/** First day of data when it falls after 1 January: the year is only partly covered. */
+function dataSince(stats, locale, labels) {
+  const day = startDay(stats);
+  return day > `${stats.year.year}-01-01` ? sinceLabel(day, locale, labels) : null;
+}
+
+/**
+ * First day of the stats cache when it starts after the day the intro gives: the tokens and the
+ * exact cost cover only the cache, so they must not read as the whole period (spec §4).
+ */
+function cacheSince(stats, locale, labels) {
+  const day = fromDay(stats.year?.coverage?.statsCache);
+  return day !== null && day > startDay(stats) ? sinceLabel(day, locale, labels) : null;
 }
 
 function receiptRows(stats, period, locale, labels) {
@@ -568,12 +593,14 @@ function sceneData(id, ctx) {
       const list = Array.isArray(stats.year.modelTokens) ? stats.year.modelTokens.slice(0, 4) : [];
       const max = Math.max(1, ...list.map((m) => (finite(m.tokens) ? m.tokens : 0)));
       const cost = stats.year.cost ?? {};
+      // The tokens and the exact cost come from the stats cache, which may start later.
+      const cacheDay = cacheSince(stats, locale, labels);
       let price = null;
       if (finite(cost.exactYearUsd)) {
         price = {
           value: fmt(stats, 'year.cost.exactYearUsd', locale),
           note: labels.apiEquivalent,
-          range: null,
+          range: cacheDay,
         };
       } else if (finite(cost.recentUsd)) {
         price = {
@@ -588,6 +615,7 @@ function sceneData(id, ctx) {
           value: fmt(stats, `year.modelTokens.${i}.tokens`, locale) ?? '',
           share: finite(m.tokens) ? m.tokens / max : 0,
         })),
+        since: list.length > 0 ? cacheDay : null,
         price,
       };
     }
