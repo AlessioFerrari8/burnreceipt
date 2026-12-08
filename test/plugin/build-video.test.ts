@@ -1,6 +1,14 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -516,7 +524,8 @@ describe('models scene dates the stats cache', () => {
 
 describe('audio', () => {
   it('audio option copies the file and adds an <audio> clip trimmed to the duration', async () => {
-    const src = join(tmpDir('br-audio-'), 'My Song "<x>".mp3');
+    // & and ' are HTML-special yet valid in a Windows file name (" < > are not).
+    const src = join(tmpDir('br-audio-'), "My Song & 'x'.mp3");
     const bytes = Buffer.from([0x49, 0x44, 0x33, 0, 1, 2, 3, 255, 254]);
     writeFileSync(src, bytes);
     const dir = outDir();
@@ -894,7 +903,11 @@ describe('CLI', () => {
     });
     expect(out.endsWith('\n')).toBe(true);
     expect(out.trim().split('\n')).toHaveLength(1);
-    expect(JSON.parse(out)).toEqual({ dir: join(f.cwd, 'video'), durationS: 45 });
+    const printed = JSON.parse(out);
+    expect(Object.keys(printed).sort()).toEqual(['dir', 'durationS']);
+    expect(printed.durationS).toBe(45);
+    // macOS prints /private/var for the /var temp folder: compare the real paths.
+    expect(realpathSync(printed.dir)).toBe(realpathSync(join(f.cwd, 'video')));
   });
 
   it('exits 1 on an invalid story or a missing file', () => {
